@@ -1,9 +1,9 @@
 # Réplication différenciée d'une approche guidée de détection de vulnérabilités par LLM
 
 Projet de synthèse, Université du Québec en Outaouais, automne 2026.
-Nour Zaguia, sous la supervision de Raphaël Khoury.
+Nour Zaguia, sous la supervision de Pr. Raphaël Khoury.
 
-Ce projet fait suite à l'étude de Bouzid et Khoury, qui évaluait une approche conversationnelle guidée sur des vulnérabilités cryptographiques. La même approche est appliquée ici à deux autres jeux de données, Juliet C/C++ 1.3 et VeriSec. Chaque programme est soumis en version vulnérable et en version corrigée, sous deux conditions : une conversation guidée en quatre questions et une question unique de référence. Le modèle évalué est `gpt-5.6-sol`.
+Ce projet fait suite à l'étude de Bouzid et Khoury [1], qui évaluait une approche conversationnelle guidée sur des vulnérabilités cryptographiques. La même approche est appliquée ici à deux autres jeux de données, Juliet C/C++ 1.3 et VeriSec. Chaque programme est soumis en version vulnérable et en version corrigée, sous deux conditions : une conversation guidée en quatre questions et une question unique de référence (baseline). Le modèle évalué est `gpt-5.6-sol`.
 
 ## Organisation
 
@@ -58,6 +58,10 @@ Tests MSVC (invite « x64 Native Tools Command Prompt for VS ») :
 cd juliet\tests_msvc
 powershell -ExecutionPolicy Bypass -File run_all.ps1
 ```
+
+## Références
+
+[1] R. Bouzid et R. Khoury, « Evaluating the Effectiveness of ChatGPT for Analyzing Real-World Multi-File Cryptographic Vulnerabilities », *Risks and Security of Internet and Systems (CRiSIS 2025)*, Lecture Notes in Computer Science, vol. 16295, Springer, 2026, p. 319-335. doi:10.1007/978-3-032-20732-6_20
 
 ## Sources des données
 
