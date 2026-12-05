@@ -1,0 +1,42 @@
+### What the code does
+
+`S08_entry()` attempts to decrypt data from `encrypted.txt` using a password supplied by the user:
+
+1. `staticReturnsTrue()` always returns `1`, so the body always executes.
+2. Reads a password from standard input into a 100-byte buffer.
+3. Attempts to remove the password’s trailing newline.
+4. Opens `encrypted.txt` in binary mode and requires exactly 100 bytes to be read.
+5. Acquires a Windows CryptoAPI provider context, creating a key container if necessary.
+6. Creates a SHA-256 hash and hashes the password.
+7. Derives a 256-bit AES key from that hash using `CryptDeriveKey`.
+8. Calls `CryptDecrypt()` on the file data.
+9. Null-terminates and prints the decrypted result.
+10. Destroys the cryptographic objects and closes the file.
+
+### Security and correctness issues
+
+- **Incorrect password length handling:**  
+  After replacing the final password character with `'\0'`, the code does not decrement `passwordLen`. Consequently, the terminating null byte is included in the hash. If input did not contain a newline, the last real password character is removed instead.
+
+- **Broken ciphertext length handling:**  
+  It reads 100 bytes but sets `toBeDecryptedLen` to 99 and overwrites byte 99 with `'\0'`. Thus, only 99 bytes are passed to `CryptDecrypt()`. AES ciphertext normally must have a length that is a multiple of its 16-byte block size, so decryption will generally fail.
+
+- **Rigid file-size requirement:**  
+  Files shorter than 100 bytes cause immediate termination, while bytes beyond the first 100 are ignored.
+
+- **Weak password-based key derivation:**  
+  `CryptDeriveKey` is applied directly to one unsalted SHA-256 password hash. There is no salt or deliberately expensive iteration count, making captured ciphertext vulnerable to offline password guessing.
+
+- **Abrupt and incomplete error cleanup:**  
+  Most failures call `exit(1)` without releasing resources already acquired. This is less significant because the process terminates, but it is poor resource-management practice.
+
+- **Persistent key-container side effect:**  
+  If no provider context exists, `CRYPT_NEWKEYSET` creates one, although this operation only needs a temporary verification context. `CRYPT_VERIFYCONTEXT` would usually be more appropriate.
+
+- **Deprecated API:**  
+  Windows CryptoAPI is legacy technology. Microsoft generally recommends CNG APIs such as `BCrypt*` for new code.
+
+- **Assumes plaintext is text:**  
+  The result is null-terminated and printed as a C string, so binary plaintext or plaintext containing embedded null bytes will not be represented correctly.
+
+In its present form, the 99-byte AES decryption length is the most immediate defect: the function is unlikely to decrypt a normally formed AES ciphertext successfully.

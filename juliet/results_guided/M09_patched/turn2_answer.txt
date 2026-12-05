@@ -1,0 +1,22 @@
+Line numbers below count from the first line of each displayed file.
+
+| Severity | Location | Potential vulnerability | CWE |
+|---|---|---|---|
+| High | `file_2.c:23–33` | **Weak password-to-key derivation.** The user input is hashed directly with SHA-256 and passed to `CryptDeriveKey`. There is no random salt or configurable work factor, so weak keys/passwords can be tested rapidly offline. The fixed known plaintext at line 11 makes candidate verification straightforward. | CWE-916; also CWE-759 |
+| High | `file_2.c:33–38` | **Predictable/default IV.** No IV is generated or assigned. CryptoAPI-derived block-cipher keys normally begin with a zero initialization vector and default to CBC mode. Reusing the same input therefore produces deterministic ciphertext and leaks equality/pattern information across encryptions. | CWE-329 |
+| High/Medium | `file_2.c:38`, with no MAC or verification afterward | **Encryption without authentication.** `CryptEncrypt` provides confidentiality only; no MAC or authenticated-encryption mode is used. Modified ciphertext would not be reliably detected by corresponding decryption code. | CWE-353 or CWE-345 |
+| Medium | `file_1.c:16–24` | **Incorrect newline removal and silent truncation.** Line 24 always discards the last character, without checking whether it is `'\n'`. If input has no trailing newline or fills the buffer, a real key character is removed. Longer input is silently truncated and remains unread in `stdin`. This can reduce key entropy and make a supplied key differ from what the user intended. | CWE-20 |
+| Medium | `file_1.c:10,16–24`; `file_2.c:28–33` | **Empty or weak keys are accepted.** There is no minimum length, complexity, or entropy requirement. An empty string is accepted and deterministically produces an AES key. This is especially problematic because the derivation is computationally cheap. | CWE-521 |
+| Medium/Low | `file_1.c:16–20,28` | **Failure of `fgets` does not abort the operation.** The error is printed, but execution continues and encryption is performed using whatever is in the buffer—normally the empty string. This is a fail-open behavior for key acquisition. | CWE-391 / CWE-703 |
+| Low | `file_1.c:10–29`; `file_2.c:8–14,43–55` | **Sensitive data is not erased from memory.** The entered key, plaintext, and working ciphertext remain in stack memory after use. Destroying the CryptoAPI key object does not erase the caller’s `cryptoKey` buffer. | CWE-226 |
+| Context-dependent | `file_1.c:16`; `file_2.c:28–33` | **Attacker-controlled cryptographic key.** If `stdin` is controlled by an attacker while the encrypted value is meant to remain confidential from that attacker, the attacker chooses the encryption key and can decrypt the output. If choosing a passphrase is intentional and `stdin` is trusted, this is not independently a vulnerability. | CWE-322 may be relevant, depending on the trust model |
+
+### Additional observations
+
+- `file_2.c:15–21` may create a persistent default CryptoAPI key container even though only an ephemeral symmetric operation is needed. This is an undesirable side effect, but not necessarily an exploitable vulnerability.
+- Error paths at `file_2.c:20,26,31,36,41` call `exit(1)` without explicit cleanup. Because the process immediately terminates, Windows reclaims the resources; this is mainly a robustness/design issue rather than a practical resource leak.
+- CryptoAPI is a legacy API. That fact alone is not a vulnerability, and AES-256 and SHA-256 are not broken algorithms. The weaknesses arise from the password derivation, default IV, and lack of authentication.
+- No obvious buffer overflow is present: `fgets` is bounded, and the 200-byte encryption buffer is more than sufficient for the fixed 22-byte plaintext plus padding.
+- There is no hard-coded cryptographic key in the shown code; the fixed string at `file_2.c:11` is plaintext, not a key.
+
+A safer design would use a salted, expensive password KDF such as PBKDF2 or Argon2, followed by authenticated encryption such as AES-GCM with a unique random nonce for every encryption.

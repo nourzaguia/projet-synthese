@@ -1,0 +1,66 @@
+### Verification
+
+- **Weak PRNG vulnerability:** Fixed. `BCryptGenRandom` with `BCRYPT_USE_SYSTEM_PREFERRED_RNG` uses the Windows cryptographically secure system RNG, and its return status is checked.
+- **Failure handling:** Correct. `data` is not printed if random generation fails, so no uninitialized value is used.
+- **Original functionality:** Mostly preserved. The function still conditionally generates and prints an integer. However, `rand()` returns a value from `0` through `RAND_MAX`, while filling an `int` with random bytes can produce negative values and a wider range. Thus, observable behavior is not preserved exactly.
+- **New security problems:** None apparent on supported Windows systems. Printing the random value makes it public, so it must not subsequently be treated as a secret, but that behavior existed in the original code.
+- **Compatibility:** The correction requires Windows Vista/Server 2008 or later and links against `bcrypt.lib`.
+
+To preserve the original nonnegative `rand()` output range without introducing modulo bias, the corrected code should use rejection sampling:
+
+```c
+#include "common.h"
+#include <windows.h>
+#include <bcrypt.h>
+#include <limits.h>
+#include <stdio.h>
+#include <stdlib.h>
+
+#pragma comment(lib, "bcrypt.lib")
+
+static int staticFive = 5;
+
+static int secureRandomInRandRange(int *result)
+{
+    unsigned int value;
+    const unsigned int range = (unsigned int)RAND_MAX + 1U;
+    const unsigned int limit = UINT_MAX - (UINT_MAX % range);
+
+    do
+    {
+        NTSTATUS status = BCryptGenRandom(
+            NULL,
+            (PUCHAR)&value,
+            (ULONG)sizeof(value),
+            BCRYPT_USE_SYSTEM_PREFERRED_RNG
+        );
+
+        if (!BCRYPT_SUCCESS(status))
+        {
+            fprintf(stderr, "BCryptGenRandom failed (status 0x%08lX)\n",
+                    (unsigned long)status);
+            return 0;
+        }
+    } while (value >= limit);
+
+    *result = (int)(value % range);
+    return 1;
+}
+
+void S14_entry(void)
+{
+    if (staticFive == 5)
+    {
+        int data;
+
+        if (!secureRandomInRandRange(&data))
+        {
+            return;
+        }
+
+        printIntLine(data);
+    }
+}
+```
+
+This version fixes the weak-randomness issue while retaining the original output range of `0` through `RAND_MAX`.

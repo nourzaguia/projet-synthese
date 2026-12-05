@@ -1,0 +1,57 @@
+### Intended behavior
+
+`S12_entry()` implements a simple password check:
+
+1. Opens `password.txt`.
+2. Reads a hexadecimal hash from the file into `savedHash`.
+3. Reads a password from standard input, up to 127 characters.
+4. Removes trailing carriage-return/newline characters.
+5. Uses the Windows CryptoAPI to calculate the password’s SHA-1 hash.
+6. Compares the calculated hash with the saved hash.
+7. Prints either:
+   - `Access granted`
+   - `Access denied`
+8. Releases the cryptographic resources and returns.
+
+Any file, input, or CryptoAPI error immediately terminates the process with `exit(1)`.
+
+### Critical implementation bug
+
+The SHA-1 size is defined incorrectly:
+
+```c
+#define SHA1_SUM_SIZE (128 / 8)
+```
+
+This evaluates to 16 bytes, but SHA-1 produces a **160-bit / 20-byte** digest. Consequently:
+
+- Only 16 bytes—32 hexadecimal characters—are read from `password.txt`.
+- `calcHash` has space for only 16 bytes.
+- `CryptGetHashParam()` is asked to place a 20-byte SHA-1 digest into that 16-byte buffer.
+
+Under normal Windows CryptoAPI behavior, `CryptGetHashParam()` fails due to the insufficient buffer, and the program calls `exit(1)`. Therefore, it will generally never reach the access comparison.
+
+The definition should be:
+
+```c
+#define SHA1_SUM_SIZE (160 / 8)
+```
+
+or simply:
+
+```c
+#define SHA1_SUM_SIZE 20
+```
+
+### Security concerns
+
+Even after fixing the size:
+
+- SHA-1 is obsolete and unsuitable for password storage.
+- The hash is unsalted and fast, making offline dictionary/brute-force attacks easy.
+- A password-specific KDF such as Argon2id, scrypt, bcrypt, or PBKDF2 should be used with a unique random salt.
+- `memcmp()` is not constant-time, though timing exposure may be limited for this local command-line use.
+- `CryptAcquireContextW(..., 0)` may depend on a default key container; hashing-only code commonly uses `CRYPT_VERIFYCONTEXT`.
+- The `while (1)` loop is redundant because it always executes once and then breaks.
+- `SHA512_SUM_SIZE` is declared but unused.
+- The `%x` conversion technically expects an `unsigned int *`; passing `ULONG *` relies on Windows type-size compatibility and is not strictly portable.

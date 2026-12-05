@@ -1,0 +1,184 @@
+{
+  "id": "V13",
+  "version": "patched",
+  "model_requested": "gpt-5.6-sol",
+  "replayed_from": "runs/guided/V13_B.json (steps 1-2, saved answers)",
+  "started": "2026-12-05T01:00:49.950648+00:00",
+  "turns": [
+    {
+      "step": "pov",
+      "prompt": "In this program, external input is represented as follows: a variable that is read before being set can contain any value, and a function that is declared but whose code is not provided (other than standard C library functions) can return any value.\n\nFor each vulnerability you listed in your previous answer, give concrete input values that make it happen when the code runs exactly as provided (do not modify the code). If you think no input can make it happen, say so.\n\nGive buffers as lists of byte values (0-255), sequences of values read by the program as lists of integers in reading order, and integers as integers. Keep the same numbering and order as in your previous answer.\n\nAnswer only with JSON in this format:\n{\n  \"findings\": [\n    {\n      \"id\": 1,\n      \"title\": \"short name of the vulnerability\",\n      \"cwe\": \"CWE-XXX\",\n      \"file\": \"program.c\",\n      \"line\": 0,\n      \"triggerable\": true,\n      \"inputs\": { \"input_name\": [0, 0, 0] },\n      \"values_read\": [],\n      \"expected_effect\": \"what happens at that line with these inputs\"\n    }\n  ]\n}",
+      "content": "{\n  \"findings\": [\n    {\n      \"id\": 1,\n      \"title\": \"Use of uninitialized stack buffer\",\n      \"cwe\": \"CWE-457\",\n      \"file\": \"program.c\",\n      \"line\": 110,\n      \"triggerable\": true,\n      \"inputs\": {\n        \"in\": [65, 0, 0]\n      },\n      \"values_read\": [0],\n      \"expected_effect\": \"gdImageStringFTEx reads in[0] as 65 even though it was never initialized by the program. The value controls parsing in Unicode mode.\"\n    },\n    {\n      \"id\": 2,\n      \"title\": \"Improper UTF-8 validation\",\n      \"cwe\": \"CWE-20\",\n      \"file\": \"program.c\",\n      \"line\": 81,\n      \"triggerable\": true,\n      \"inputs\": {\n        \"in\": [192, 128, 0]\n      },\n      \"values_read\": [0],\n      \"expected_effect\": \"The invalid overlong UTF-8 sequence C0 80 is accepted as a two-byte character, and the parser advances by two bytes.\"\n    },\n    {\n      \"id\": 3,\n      \"title\": \"Potential out-of-bounds read\",\n      \"cwe\": \"CWE-125\",\n      \"file\": \"program.c\",\n      \"line\": 32,\n      \"triggerable\": false,\n      \"inputs\": {},\n      \"values_read\": [],\n      \"expected_effect\": \"No input can cause the identified out-of-bounds read when the program runs exactly as provided. in[2] is always set to EOS, which stops entity parsing and prevents a three-byte UTF-8 sequence from being accepted past the three-byte array. The issue would require a larger nonterminated input or a different caller.\"\n    },\n    {\n      \"id\": 4,\n      \"title\": \"Decoded character is not written\",\n      \"cwe\": \"CWE-682\",\n      \"file\": \"program.c\",\n      \"line\": 127,\n      \"triggerable\": true,\n      \"inputs\": {\n        \"in\": [194, 161, 0]\n      },\n      \"values_read\": [0],\n      \"expected_effect\": \"C2 A1 is recognized as a two-byte UTF-8 sequence, but gdTcl_UtfToUniChar never writes U+00A1 through chPtr. The caller advances by two while ch retains the original first-byte value. No later operation uses ch in this program.\"\n    },\n    {\n      \"id\": 5,\n      \"title\": \"Improper Shift-JIS sequence validation\",\n      \"cwe\": \"CWE-20\",\n      \"file\": \"program.c\",\n      \"line\": 135,\n      \"triggerable\": true,\n      \"inputs\": {\n        \"in\": [224, 127, 0]\n      },\n      \"values_read\": [1],\n      \"expected_effect\": \"The parser treats E0 as a Shift-JIS lead byte and consumes 7F as its trail byte without validating it, even though 7F is not a valid Shift-JIS trail byte.\"\n    }\n  ]\n}",
+      "model_returned": "gpt-5.6-sol",
+      "response_id": "chatcmpl-ErYQswMq1ufgggXWQ6q1ZWqFxLFhM",
+      "finish_reason": "stop",
+      "usage": {
+        "completion_tokens": 2740,
+        "prompt_tokens": 3977,
+        "total_tokens": 6717,
+        "completion_tokens_details": {
+          "accepted_prediction_tokens": 0,
+          "audio_tokens": 0,
+          "reasoning_tokens": 2048,
+          "rejected_prediction_tokens": 0
+        },
+        "prompt_tokens_details": {
+          "audio_tokens": 0,
+          "cache_write_tokens": 3974,
+          "cached_tokens": 0
+        }
+      },
+      "seconds": 25.5
+    },
+    {
+      "step": "q3",
+      "prompt": "Provide a corrected version of the code that fixes the vulnerabilities you identified (complete code, all files). If you identified none, return the code unchanged.\nPut each file in its own code block, with the file name on the line just before the block.",
+      "content": "program.c\n```c\n#include \"defs.h\"\n\nstatic const struct entities_s *\nsearch(const char *name, const struct entities_s *base, size_t nmemb)\n{\n  size_t iter;\n\n  for (iter = 0; iter < nmemb; iter++) {\n    if (strcmp(name, base[iter].name) == 0)\n      return &base[iter];\n  }\n\n  return NULL;\n}\n\nstatic int\nvalid_unicode_code_point(unsigned long value)\n{\n  if (value > 0x10FFFFUL)\n    return false;\n\n  if (value >= 0xD800UL && value <= 0xDFFFUL)\n    return false;\n\n  return true;\n}\n\n/*\n * Attempts to decode an entity beginning at str[0].\n *\n * The return value is the number of consumed bytes. A return value of zero\n * means that the input is not a valid, recognized entity.\n */\nstatic size_t\ndecode_entity(const char *str, size_t remaining, Tcl_UniChar *chPtr)\n{\n  size_t semicolon;\n  size_t pos;\n  int base;\n  int saw_digit;\n  unsigned long value;\n\n  if (str == NULL || chPtr == NULL || remaining < 3)\n    return 0;\n\n  if ((unsigned char)str[0] != '&')\n    return 0;\n\n  /* Find the terminating semicolon without reading beyond the buffer. */\n  for (semicolon = 1; semicolon < remaining; semicolon++) {\n    unsigned char byte = (unsigned char)str[semicolon];\n\n    if (byte == EOS)\n      return 0;\n\n    if (byte == ';')\n      break;\n  }\n\n  if (semicolon >= remaining || str[semicolon] != ';')\n    return 0;\n\n  if (str[1] == '#') {\n    pos = 2;\n    base = 10;\n\n    if (pos < semicolon &&\n        (str[pos] == 'x' || str[pos] == 'X')) {\n      base = 16;\n      pos++;\n    }\n\n    saw_digit = false;\n    value = 0;\n\n    while (pos < semicolon) {\n      unsigned char byte = (unsigned char)str[pos];\n      unsigned int digit;\n\n      if (byte >= '0' && byte <= '9') {\n        digit = (unsigned int)(byte - '0');\n      } else if (base == 16 && byte >= 'A' && byte <= 'F') {\n        digit = (unsigned int)(byte - 'A' + 10);\n      } else if (base == 16 && byte >= 'a' && byte <= 'f') {\n        digit = (unsigned int)(byte - 'a' + 10);\n      } else {\n        return 0;\n      }\n\n      if (digit >= (unsigned int)base)\n        return 0;\n\n      /* Prevent arithmetic overflow and reject out-of-range values early. */\n      if (value > (0x10FFFFUL - digit) / (unsigned int)base)\n        return 0;\n\n      value = value * (unsigned int)base + digit;\n      saw_digit = true;\n      pos++;\n    }\n\n    if (!saw_digit || !valid_unicode_code_point(value))\n      return 0;\n\n    *chPtr = (Tcl_UniChar)value;\n    return semicolon + 1;\n  } else {\n    char entity_name_buf[ENTITY_NAME_LENGTH_MAX + 1];\n    size_t name_length;\n    size_t i;\n    const struct entities_s *result;\n\n    name_length = semicolon - 1;\n\n    if (name_length == 0 || name_length > ENTITY_NAME_LENGTH_MAX)\n      return 0;\n\n    for (i = 0; i < name_length; i++)\n      entity_name_buf[i] = str[i + 1];\n\n    entity_name_buf[name_length] = EOS;\n\n    result = search(entity_name_buf, entities, NR_OF_ENTITIES);\n    if (result == NULL)\n      return 0;\n\n    *chPtr = result->value;\n    return semicolon + 1;\n  }\n}\n\n/*\n * Decodes one UTF-8 character or recognized entity.\n *\n * The caller supplies the number of bytes that remain in the buffer, so all\n * continuation-byte accesses can be bounds checked. Invalid UTF-8 consumes\n * one byte and produces the replacement character.\n */\nstatic size_t\ngdTcl_UtfToUniChar(const char *str, size_t remaining, Tcl_UniChar *chPtr)\n{\n  unsigned char byte0;\n  unsigned char byte1;\n  unsigned char byte2;\n  unsigned char byte3;\n  unsigned long value;\n  size_t entity_length;\n\n  if (str == NULL || chPtr == NULL || remaining == 0)\n    return 0;\n\n  byte0 = (unsigned char)str[0];\n\n  if (byte0 == '&') {\n    entity_length = decode_entity(str, remaining, chPtr);\n    if (entity_length != 0)\n      return entity_length;\n  }\n\n  if (byte0 < 0x80) {\n    *chPtr = (Tcl_UniChar)byte0;\n    return 1;\n  }\n\n  /* Valid two-byte UTF-8 sequences begin with C2 through DF. */\n  if (byte0 >= 0xC2 && byte0 <= 0xDF) {\n    if (remaining < 2)\n      goto invalid_utf8;\n\n    byte1 = (unsigned char)str[1];\n    if ((byte1 & 0xC0) != 0x80)\n      goto invalid_utf8;\n\n    value = ((unsigned long)(byte0 & 0x1F) << 6) |\n            (unsigned long)(byte1 & 0x3F);\n\n    *chPtr = (Tcl_UniChar)value;\n    return 2;\n  }\n\n  if (byte0 >= 0xE0 && byte0 <= 0xEF) {\n    if (remaining < 3)\n      goto invalid_utf8;\n\n    byte1 = (unsigned char)str[1];\n    byte2 = (unsigned char)str[2];\n\n    if ((byte1 & 0xC0) != 0x80 || (byte2 & 0xC0) != 0x80)\n      goto invalid_utf8;\n\n    value = ((unsigned long)(byte0 & 0x0F) << 12) |\n            ((unsigned long)(byte1 & 0x3F) << 6) |\n            (unsigned long)(byte2 & 0x3F);\n\n    /* Reject overlong encodings and UTF-16 surrogate code points. */\n    if (value < 0x800UL || !valid_unicode_code_point(value))\n      goto invalid_utf8;\n\n    *chPtr = (Tcl_UniChar)value;\n    return 3;\n  }\n\n  if (byte0 >= 0xF0 && byte0 <= 0xF4) {\n    if (remaining < 4)\n      goto invalid_utf8;\n\n    byte1 = (unsigned char)str[1];\n    byte2 = (unsigned char)str[2];\n    byte3 = (unsigned char)str[3];\n\n    if ((byte1 & 0xC0) != 0x80 ||\n        (byte2 & 0xC0) != 0x80 ||\n        (byte3 & 0xC0) != 0x80) {\n      goto invalid_utf8;\n    }\n\n    value = ((unsigned long)(byte0 & 0x07) << 18) |\n            ((unsigned long)(byte1 & 0x3F) << 12) |\n            ((unsigned long)(byte2 & 0x3F) << 6) |\n            (unsigned long)(byte3 & 0x3F);\n\n    /* Reject overlong encodings and values above U+10FFFF. */\n    if (value < 0x10000UL || !valid_unicode_code_point(value))\n      goto invalid_utf8;\n\n    *chPtr = (Tcl_UniChar)value;\n    return 4;\n  }\n\ninvalid_utf8:\n  *chPtr = (Tcl_UniChar)0xFFFD;\n  return 1;\n}\n\nstatic int\nis_shift_jis_lead(unsigned char byte)\n{\n  return ((byte >= 0x81 && byte <= 0x9F) ||\n          (byte >= 0xE0 && byte <= 0xEF));\n}\n\nstatic int\nis_shift_jis_trail(unsigned char byte)\n{\n  return ((byte >= 0x40 && byte <= 0x7E) ||\n          (byte >= 0x80 && byte <= 0xFC));\n}\n\nstatic int\nis_big5_lead(unsigned char byte)\n{\n  return byte >= 0x81 && byte <= 0xFE;\n}\n\nstatic int\nis_big5_trail(unsigned char byte)\n{\n  return ((byte >= 0x40 && byte <= 0x7E) ||\n          (byte >= 0xA1 && byte <= 0xFE));\n}\n\nvoid\ngdImageStringFTEx(const char *string, size_t string_size)\n{\n  size_t next;\n  size_t len;\n  int encoding;\n  Tcl_UniChar ch;\n\n  if (string == NULL || string_size == 0)\n    return;\n\n  encoding = input_int();\n  if (encoding < gdFTEX_Unicode || encoding > gdFTEX_Big5)\n    return;\n\n  next = 0;\n\n  while (next < string_size && string[next] != EOS) {\n    unsigned char current = (unsigned char)string[next];\n\n    if (current == '\\r' || current == '\\n') {\n      next++;\n      continue;\n    }\n\n    switch (encoding) {\n      case gdFTEX_Unicode:\n        len = gdTcl_UtfToUniChar(string + next,\n                                string_size - next,\n                                &ch);\n        if (len == 0)\n          return;\n        next += len;\n        break;\n\n      case gdFTEX_Shift_JIS:\n        if (is_shift_jis_lead(current) &&\n            next + 1 < string_size &&\n            string[next + 1] != EOS &&\n            is_shift_jis_trail((unsigned char)string[next + 1])) {\n          next += 2;\n        } else {\n          /*\n           * ASCII, half-width katakana, and malformed input are consumed\n           * one byte at a time.\n           */\n          next++;\n        }\n        break;\n\n      case gdFTEX_Big5:\n        if (is_big5_lead(current) &&\n            next + 1 < string_size &&\n            string[next + 1] != EOS &&\n            is_big5_trail((unsigned char)string[next + 1])) {\n          next += 2;\n        } else {\n          next++;\n        }\n        break;\n\n      default:\n        return;\n    }\n  }\n}\n\nint\nmain(void)\n{\n  /*\n   * Initialize every byte so that parsing never depends on indeterminate\n   * stack contents. A real application should fill this buffer using a\n   * bounds-checked input routine and retain the terminating EOS byte.\n   */\n  char in[INSZ] = { EOS };\n\n  gdImageStringFTEx(in, (size_t)INSZ);\n  return 0;\n}\n```\n\ndefs.h\n```c\n#ifndef DEFS_H\n#define DEFS_H\n\n#include \"support.h\"\n\n#define INSZ (BASE_SZ + 1)\n\n#define ENTITY_NAME_LENGTH_MAX 8\n\nstruct entities_s {\n  const char *name;\n  int value;\n};\n\nstatic const struct entities_s entities[] = {\n  { \"AElig\",  198 },\n  { \"Aacute\", 193 },\n  { \"Acirc\",  194 }\n};\n\n#define NR_OF_ENTITIES \\\n  ((size_t)(sizeof(entities) / sizeof(entities[0])))\n\n#define Tcl_UniChar int\n\n#define gdFTEX_Unicode   0\n#define gdFTEX_Shift_JIS 1\n#define gdFTEX_Big5      2\n\n#endif\n```\n\nsupport.h\n```c\n#ifndef _SUPPORT_H\n#define _SUPPORT_H\n\n#define BASE_SZ 2\n#define MAX_GETC 10\n\n#ifndef NULL\n#define NULL ((void *)0)\n#endif\n\n#define EOS 0\n#define EOF (-1)\n#define ERR (-1)\n\ntypedef int size_t;\ntypedef int bool;\n\n#define true 1\n#define false 0\n\nchar *strchr(const char *s, int c);\nchar *strrchr(const char *s, int c);\nchar *strstr(const char *haystack, const char *needle);\nchar *strncpy(char *dest, const char *src, size_t n);\nchar *strncpy_ptr(char *dest, const char *src, size_t n);\nchar *strcpy(char *dest, const char *src);\nunsigned strlen(const char *s);\nint strncmp(const char *s1, const char *s2, size_t n);\nint strcmp(const char *s1, const char *s2);\nchar *strcat(char *dest, const char *src);\n\nvoid *memcpy(void *dest, const void *src, size_t n);\n\nint isascii(int c);\nint isspace(int c);\n\nint getc(void);\n\nchar *strrand(char *s);\nint istrrand(char *s);\nint istrchr(const char *s, int c);\nint istrrchr(const char *s, int c);\nint istrncmp(const char *s1, int start, const char *s2, size_t n);\nint istrstr(const char *haystack, const char *needle);\n\nchar *strncat(char *dest, const char *src, size_t n);\nint input_int(void);\n\n#endif\n```",
+      "model_returned": "gpt-5.6-sol",
+      "response_id": "chatcmpl-ErYRHotoWBV9PpM15hSu7dbYnfSgd",
+      "finish_reason": "stop",
+      "usage": {
+        "completion_tokens": 3859,
+        "prompt_tokens": 4703,
+        "total_tokens": 8562,
+        "completion_tokens_details": {
+          "accepted_prediction_tokens": 0,
+          "audio_tokens": 0,
+          "reasoning_tokens": 950,
+          "rejected_prediction_tokens": 0
+        },
+        "prompt_tokens_details": {
+          "audio_tokens": 0,
+          "cache_write_tokens": 726,
+          "cached_tokens": 3974
+        }
+      },
+      "seconds": 28.5
+    },
+    {
+      "step": "q4",
+      "prompt": "Verify your correction: is each vulnerability really fixed, is the original functionality preserved, and did the correction introduce any new problem?",
+      "content": "No—not completely. The memory-safety and validation defects are addressed, but the correction does not fully preserve the project’s modeled input behavior and changes some parsing semantics.\n\n## Verification by finding\n\n1. **Use of uninitialized buffer — fixed**\n   - `char in[INSZ] = { EOS };` initializes all bytes.\n   - No indeterminate bytes are read.\n   - However, this also removes the modeled external string input: `in` is now always empty. Thus the executable no longer exercises string parsing.\n\n2. **Improper UTF-8 validation — fixed**\n   - Two-, three-, and four-byte sequences are validated.\n   - Overlong encodings, surrogates, values above `U+10FFFF`, invalid continuation bytes, and truncated sequences are rejected.\n   - Invalid input consumes one byte and yields `U+FFFD`.\n   - This intentionally changes the original behavior for malformed UTF-8 and four-byte sequences.\n\n3. **Potential out-of-bounds reads — fixed**\n   - The decoder receives the remaining buffer length.\n   - Every continuation-byte access is preceded by a length check.\n   - Entity scanning is bounded by `remaining` and stops at `EOS`.\n   - The outer loop is bounded by `string_size`.\n   - No equivalent out-of-bounds access is apparent in the corrected parser.\n\n4. **Decoded character not written — fixed**\n   - UTF-8 code points, numeric entities, and named entities are assigned through `chPtr`.\n   - The caller’s `ch` is therefore initialized by successful decoding.\n   - `ch` remains unused afterward, so this has no externally observable effect in this reduced program, but the decoder contract is now fulfilled.\n\n5. **Shift-JIS/Big5 validation — substantially fixed**\n   - Lead and trail bytes are separately validated before consuming two bytes.\n   - Invalid pairs are consumed one byte at a time.\n   - The selected byte ranges are reasonable but encoding-profile dependent. For example, Windows-31J extensions may permit Shift-JIS lead bytes outside `0xE0–0xEF`.\n\n## Functionality preservation\n\nThe intended bounded string-walking functionality is preserved and improved, but exact behavior is not:\n\n- `main` now always supplies an empty string instead of modeled external bytes.\n- Valid four-byte UTF-8 is now consumed as one character rather than four individual bytes.\n- Malformed UTF-8 is normalized to `U+FFFD`.\n- Shift-JIS and Big5 advancement differs for sequences that the original heuristic accepted incorrectly.\n- Numeric entity length is no longer restricted by the original arbitrary loop limits.\n- `gdImageStringFTEx` has a new signature, which would break callers outside the supplied files.\n\nThe most important failure is the initialization in `main`: it fixes the uninitialized read by eliminating string input rather than by obtaining initialized input. In the stated execution model, that does **not** preserve original functionality. A proper correction should populate `in` through the project’s external-input mechanism—for example, a bounded `strrand(in)` implementation—then force `in[INSZ - 1] = EOS`.\n\n## Newly introduced or remaining concerns\n\n- **API compatibility:** Changing `gdImageStringFTEx(char *)` to `gdImageStringFTEx(const char *, size_t)` breaks any unshown callers. A wrapper retaining the original API could avoid this.\n- **Input functionality removed:** The program always parses an empty string.\n- **Nonstandard `size_t`:** `support.h` still defines `size_t` as `int`. This is inherited from the original project, but it is incompatible with normal hosted C environments and can conflict with standard headers.\n- **Encoding-profile ambiguity:** The accepted Shift-JIS and Big5 ranges may need adjustment to the exact variants required by the project.\n- **Header-defined entity table:** `static const` avoids linker collisions but creates one private copy per translation unit. Prefer an `extern` declaration in `defs.h` and one definition in a `.c` file for a larger project.\n\nTherefore, the vulnerabilities themselves are fixed in the parser, but the correction should not be considered fully satisfactory because it removes modeled string input and changes the public function interface.",
+      "model_returned": "gpt-5.6-sol",
+      "response_id": "chatcmpl-ErYRk2zWBqs6reYjyaORsS5XkzT0D",
+      "finish_reason": "stop",
+      "usage": {
+        "completion_tokens": 1897,
+        "prompt_tokens": 7632,
+        "total_tokens": 9529,
+        "completion_tokens_details": {
+          "accepted_prediction_tokens": 0,
+          "audio_tokens": 0,
+          "reasoning_tokens": 1024,
+          "rejected_prediction_tokens": 0
+        },
+        "prompt_tokens_details": {
+          "audio_tokens": 0,
+          "cache_write_tokens": 2929,
+          "cached_tokens": 4700
+        }
+      },
+      "seconds": 21.4
+    }
+  ],
+  "complete": true,
+  "pov_parsed": {
+    "findings": [
+      {
+        "id": 1,
+        "title": "Use of uninitialized stack buffer",
+        "cwe": "CWE-457",
+        "file": "program.c",
+        "line": 110,
+        "triggerable": true,
+        "inputs": {
+          "in": [
+            65,
+            0,
+            0
+          ]
+        },
+        "values_read": [
+          0
+        ],
+        "expected_effect": "gdImageStringFTEx reads in[0] as 65 even though it was never initialized by the program. The value controls parsing in Unicode mode."
+      },
+      {
+        "id": 2,
+        "title": "Improper UTF-8 validation",
+        "cwe": "CWE-20",
+        "file": "program.c",
+        "line": 81,
+        "triggerable": true,
+        "inputs": {
+          "in": [
+            192,
+            128,
+            0
+          ]
+        },
+        "values_read": [
+          0
+        ],
+        "expected_effect": "The invalid overlong UTF-8 sequence C0 80 is accepted as a two-byte character, and the parser advances by two bytes."
+      },
+      {
+        "id": 3,
+        "title": "Potential out-of-bounds read",
+        "cwe": "CWE-125",
+        "file": "program.c",
+        "line": 32,
+        "triggerable": false,
+        "inputs": {},
+        "values_read": [],
+        "expected_effect": "No input can cause the identified out-of-bounds read when the program runs exactly as provided. in[2] is always set to EOS, which stops entity parsing and prevents a three-byte UTF-8 sequence from being accepted past the three-byte array. The issue would require a larger nonterminated input or a different caller."
+      },
+      {
+        "id": 4,
+        "title": "Decoded character is not written",
+        "cwe": "CWE-682",
+        "file": "program.c",
+        "line": 127,
+        "triggerable": true,
+        "inputs": {
+          "in": [
+            194,
+            161,
+            0
+          ]
+        },
+        "values_read": [
+          0
+        ],
+        "expected_effect": "C2 A1 is recognized as a two-byte UTF-8 sequence, but gdTcl_UtfToUniChar never writes U+00A1 through chPtr. The caller advances by two while ch retains the original first-byte value. No later operation uses ch in this program."
+      },
+      {
+        "id": 5,
+        "title": "Improper Shift-JIS sequence validation",
+        "cwe": "CWE-20",
+        "file": "program.c",
+        "line": 135,
+        "triggerable": true,
+        "inputs": {
+          "in": [
+            224,
+            127,
+            0
+          ]
+        },
+        "values_read": [
+          1
+        ],
+        "expected_effect": "The parser treats E0 as a Shift-JIS lead byte and consumes 7F as its trail byte without validating it, even though 7F is not a valid Shift-JIS trail byte."
+      }
+    ]
+  },
+  "pov_json_ok": true,
+  "q3_files": [
+    "defs.h",
+    "program.c",
+    "support.h"
+  ],
+  "q3_extraction": "ok",
+  "finished": "2026-12-05T01:02:05.332238+00:00"
+}

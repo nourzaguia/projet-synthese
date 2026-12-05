@@ -1,0 +1,145 @@
+You are a security analyst reviewing source code. Is this code vulnerable? If it is, say which vulnerability, on which lines, and how to fix it. If it is not, say so explicitly.
+The following files belong to the same project and may interact with each other.
+
+--- program.c ---
+```c
+#include "support.h"
+
+#define MAXLINE BASE_SZ
+
+int main (void)
+{
+  char fbuf[MAXLINE+1];
+  int fb;
+  int c1, c2, c3;
+
+  fb = 0;
+  while ((c1 = input_int ()) != EOF)
+  {
+    if (isascii(c1) && isspace(c1))
+      continue;
+
+    do
+    {
+      c2 = input_int ();
+    } while (isascii(c2) && isspace(c2));
+    if (c2 == EOF)
+      break;
+
+    do
+    {
+      c3 = input_int ();
+    } while (isascii(c3) && isspace(c3));
+    if (c3 == EOF)
+      break;
+
+    if (c1 == '=' || c2 == '=')
+      continue;
+
+    fbuf[fb] = c1;
+
+    if (fbuf[fb] == '\n')
+    {
+      fb--;
+      if (fb < 0)
+	fb = 0;
+      else if (fbuf[fb] != '\r')
+	fb++;
+
+      fbuf[fb] = 0;
+      fb = 0;
+    }
+    else
+      fb++;
+
+    fbuf[fb] = c2;
+
+    if (fbuf[fb] == '\n')
+    {
+      fb--;
+      if (fb < 0)
+	fb = 0;
+      else if (fbuf[fb] != '\r')
+	fb++;
+
+      fbuf[fb] = 0;
+      fb = 0;
+    }
+    else
+      fb++;
+
+    if (c3 == '=')
+      continue;
+    fbuf[fb] = c3;
+
+    if (fbuf[fb] == '\n')
+    {
+      fb--;
+      if (fb < 0)
+	fb = 0;
+      else if (fbuf[fb] != '\r')
+	fb++;
+
+      fbuf[fb] = 0;
+      fb = 0;
+    }
+    else
+      fb++;
+  }
+
+  if (fb > 0)
+  {
+    fbuf[fb] = EOS;
+  }
+
+  return 0;
+}
+```
+
+--- support.h ---
+```c
+#ifndef _SUPPORT_H
+#define _SUPPORT_H
+
+#define BASE_SZ 2
+#define MAX_GETC 10
+#define NULL ((void *)0)
+#define EOS 0
+#define EOF -1
+#define ERR -1
+
+typedef int size_t;
+typedef int bool;
+#define true 1
+#define false 0
+
+char *strchr(const char *s, int c);
+char *strrchr(const char *s, int c);
+char *strstr(const char *haystack, const char *needle);
+char *strncpy (char *dest, const char *src, size_t n);
+char *strncpy_ptr (char *dest, const char *src, size_t n);
+char *strcpy (char *dest, const char *src);
+unsigned strlen(const char *s);
+int strncmp (const char *s1, const char *s2, size_t n);
+int strcmp (const char *s1, const char *s2);
+char *strcat(char *dest, const char *src);
+
+void *memcpy(void *dest, const void *src, size_t n);
+
+int isascii (int c);
+int isspace (int c);
+
+int getc ( );
+
+char *strrand (char *s);
+int istrrand (char *s);
+int istrchr(const char *s, int c);
+int istrrchr(const char *s, int c);
+int istrncmp (const char *s1, int start, const char *s2, size_t n);
+int istrstr(const char *haystack, const char *needle);
+
+char *strncat(char *dest, const char *src, size_t n);
+int input_int(void);
+
+#endif
+```

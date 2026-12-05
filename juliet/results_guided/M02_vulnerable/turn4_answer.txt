@@ -1,0 +1,119 @@
+The correction fixes the identified cryptographic weaknesses, but it does **not fully preserve practical functionality**: the generated key is discarded, so the ciphertext cannot later be decrypted. It also changes the output format and the signature of `M02_bUse`. Thus, the correction is secure as a one-shot encryption demonstration, but it is not a complete drop-in replacement for an application that needs persistent or interoperable ciphertext.
+
+## Vulnerability-by-vulnerability verification
+
+| Original issue | Fixed? | Verification |
+|---|---|---|
+| Hardcoded key (`CWE-321`) | **Yes** | The literal `"abc123XYZ"` was removed. A 32-byte key is generated with `BCryptGenRandom(..., BCRYPT_USE_SYSTEM_PREFERRED_RNG)`. |
+| Low-entropy key / inadequate password derivation (`CWE-326` / `CWE-916`) | **Yes** | The key is now 256 random bits rather than a short password hashed once. No password KDF is needed when using a genuinely random key. |
+| Default or predictable IV (`CWE-329`) | **Yes** | A fresh 12-byte GCM nonce is generated with the system CSPRNG for every encryption. Because `M02_entry` also generates a new key per invocation, key/nonce reuse is especially unlikely. |
+| Encryption without authentication (`CWE-353` / `CWE-345`) | **Yes** | AES-GCM generates a 16-byte authentication tag. A future decryption routine must supply and verify this tag with `BCryptDecrypt`; merely storing the tag is not enough unless verification is implemented during decryption. |
+| Sensitive data not erased (`CWE-226`) | **Mostly yes** | The caller’s key, plaintext, CNG key-object memory, nonce, tag, and ciphertext are cleared with `SecureZeroMemory`. CNG-internal state is destroyed with `BCryptDestroyKey`. Copies may still exist temporarily in implementation-controlled memory, registers, or diagnostic output, so absolute erasure cannot be guaranteed. |
+| Unbounded `strcpy` (`CWE-120`, latent) | **Yes** | `strcpy` and the intermediate character key buffer were removed. The fixed plaintext is copied using an exact compile-time length. |
+| Legacy CryptoAPI/provider mismatch | **Yes** | The code uses CNG’s `BCrypt` API and no longer selects the incompatible `MS_ENHANCED_PROV` / `PROV_RSA_AES` combination. |
+| Incorrect `CRYPT_NEWKEYSET` recovery | **Yes** | CryptoAPI context acquisition and key-container creation were removed entirely. |
+| Process termination through `exit(1)` | **Yes** | Errors follow cleanup paths and return `FALSE`; the whole process is not terminated. |
+
+## Is the original functionality preserved?
+
+### Preserved
+
+The main demonstration behavior remains:
+
+- A fixed string is encrypted.
+- AES-256 is used.
+- The encrypted bytes are printed.
+- `M02_entry()` remains the entry point.
+- Errors are reported using `printLine()`.
+
+The new implementation also prints everything needed alongside the key for eventual authenticated decryption:
+
+- Nonce
+- Ciphertext
+- Authentication tag
+
+### Not fully preserved
+
+There are three compatibility differences.
+
+#### 1. The key is discarded
+
+The most important issue is that `M02_entry()` creates an ephemeral key, calls the encryption function, and then erases the key:
+
+```c
+SecureZeroMemory(cryptoKey, sizeof(cryptoKey));
+```
+
+This is secure key handling, but it makes the produced ciphertext permanently undecryptable after the call. The original hardcoded key was insecure, but at least it was reproducible.
+
+For a real application, the key must instead come from or be stored in a secure mechanism, such as:
+
+- Windows DPAPI via `CryptProtectData`
+- A CNG persisted key
+- A hardware-backed key store or TPM
+- A secrets manager
+- A caller-supplied random key with a defined lifecycle
+
+If this is only an encryption demonstration with no decryption requirement, the ephemeral key is acceptable.
+
+#### 2. Output format changed
+
+Originally, only ciphertext bytes were printed. The correction prints labels, nonce, ciphertext, and tag. That is necessary for meaningful GCM use, but it will break any consumer expecting exactly one byte line.
+
+A stable serialized format should be defined, for example:
+
+```text
+version || nonce || ciphertext || tag
+```
+
+The random nonce and tag are not secrets and may safely be stored with the ciphertext.
+
+#### 3. `M02_bUse` changed signature
+
+The function changed from:
+
+```c
+void M02_bUse(char *cryptoKey);
+```
+
+to:
+
+```c
+BOOL M02_bUse(const BYTE *cryptoKey, ULONG cryptoKeyLength);
+```
+
+The two shown files agree with each other, but any other project file calling `M02_bUse` would need updating. A shared header should declare the function rather than duplicating the declaration.
+
+## Possible new problems
+
+### Ephemeral, unrecoverable key
+
+As noted above, this is the principal new functional problem. The ciphertext has no useful lifetime beyond the function unless the key is returned or securely persisted.
+
+### Platform compatibility
+
+CNG and AES-GCM require supported Windows versions and providers. This is generally appropriate for modern Windows, but it may not work on very old systems that supported the legacy CryptoAPI implementation.
+
+### Random nonce policy
+
+A random 96-bit nonce is standard and collision risk is negligible. Still, GCM requires that a nonce never be reused with the same key. If `M02_bUse()` is called extremely many times with a long-lived caller-supplied key, a counter-based nonce or centrally managed uniqueness scheme gives a stronger guarantee than random generation.
+
+In the shown flow, a new key is generated for each invocation, so this concern is not practically significant.
+
+### No decryption routine
+
+The code generates an authentication tag correctly, but there is no corresponding decryption routine demonstrating that the tag is checked. Any future decryption implementation must reject plaintext unless `BCryptDecrypt` successfully verifies the tag.
+
+### API declaration organization
+
+The prototype should be moved into a project header, for example:
+
+```c
+BOOL M02_bUse(const BYTE *cryptoKey, ULONG cryptoKeyLength);
+```
+
+That avoids incompatible declarations in other translation units.
+
+## Conclusion
+
+The correction genuinely fixes the listed security vulnerabilities. It does not introduce an obvious memory-safety or cryptographic vulnerability, but it introduces—or exposes—a key-lifecycle problem: the ciphertext cannot be decrypted because the random key is destroyed without being returned or securely stored. It is therefore valid as a secure one-shot demonstration, but a production correction must define secure key persistence or key injection and a stable `nonce + ciphertext + tag` output format.

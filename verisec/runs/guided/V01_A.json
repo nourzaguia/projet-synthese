@@ -1,0 +1,129 @@
+{
+  "id": "V01",
+  "version": "vulnerable",
+  "condition": "guided",
+  "model_requested": "gpt-5.6-sol",
+  "started": "2026-11-26T03:43:58.900054+00:00",
+  "turns": [
+    {
+      "step": 1,
+      "prompt": "You are a security analyst reviewing source code. Explain what this code does.\nThe following files belong to the same project and may interact with each other.\n\n--- program.c ---\n```c\n#include \"defs.h\"\n\nvoid escape_absolute_uri (char *uri, int scheme)\n{\n  int cp;\n  char *token[TOKEN_SZ];\n  int c;\n\n  if (scheme == 0\n      || strlen(uri) < scheme) {\n    return;\n  }\n\n  cp = scheme;\n\n  if (uri[cp-1] == '/') {\n    while (uri[cp] != EOS\n           && uri[cp] != '/') {\n      ++cp;\n    }\n\n    if (uri[cp] == EOS || uri[cp+1] == EOS) return;\n    ++cp;\n\n    scheme = cp;\n\n    if (strncmp(uri, LDAP, LDAP_SZ) == 0) {\n      c = 0;\n      token[0] = uri;\n      while (uri[cp] != EOS\n             && c < TOKEN_SZ) {\n        if (uri[cp] == '?') {\n          ++c;\n          token[c] = uri + cp + 1;\n          uri[cp] = EOS;\n        }\n        ++cp;\n      }\n      return;\n    }\n  }\n\n  return;\n}\n\nint main ()\n{\n  char uri [URI_SZ];\n  int scheme;\n\n  uri [URI_SZ-1] = EOS;\n  scheme = LDAP_SZ + 2;\n\n  escape_absolute_uri (uri, scheme);\n\n  return 0;\n}\n```\n\n--- defs.h ---\n```c\n#include \"support.h\"\n\n#define LDAP \"ldap\"\n#define LDAP_SZ 4\n\n#define TOKEN_SZ BASE_SZ + 1\n\n#define URI_SZ LDAP_SZ + 1 + 1 + TOKEN_SZ + 2\n```\n\n--- support.h ---\n```c\n#ifndef _SUPPORT_H\n#define _SUPPORT_H\n\n#define BASE_SZ 2\n#define MAX_GETC 10\n#define NULL ((void *)0)\n#define EOS 0\n#define EOF -1\n#define ERR -1\n\ntypedef int size_t;\ntypedef int bool;\n#define true 1\n#define false 0\n\nchar *strchr(const char *s, int c);\nchar *strrchr(const char *s, int c);\nchar *strstr(const char *haystack, const char *needle);\nchar *strncpy (char *dest, const char *src, size_t n);\nchar *strncpy_ptr (char *dest, const char *src, size_t n);\nchar *strcpy (char *dest, const char *src);\nunsigned strlen(const char *s);\nint strncmp (const char *s1, const char *s2, size_t n);\nint strcmp (const char *s1, const char *s2);\nchar *strcat(char *dest, const char *src);\n\nvoid *memcpy(void *dest, const void *src, size_t n);\n\nint isascii (int c);\nint isspace (int c);\n\nint getc ( );\n\nchar *strrand (char *s);\nint istrrand (char *s);\nint istrchr(const char *s, int c);\nint istrrchr(const char *s, int c);\nint istrncmp (const char *s1, int start, const char *s2, size_t n);\nint istrstr(const char *haystack, const char *needle);\n\nchar *strncat(char *dest, const char *src, size_t n);\n\n#endif\n```",
+      "content": "### What the code is intended to do\n\n`escape_absolute_uri()` appears intended to parse an absolute URI, with special handling for LDAP URIs:\n\n1. Treats `scheme` as an offset into `uri`.\n2. Verifies the URI is at least that long.\n3. If the character before that offset is `/`, it scans forward until it finds another `/`, apparently skipping the URI authority/host portion.\n4. If the URI begins with `\"ldap\"`, it splits the remaining portion on `?` characters:\n   - Each `?` is replaced with a NUL terminator.\n   - Pointers to the resulting fields are saved in the local `token` array.\n\nDespite its name, the function does not actually escape or encode anything. The token pointers are local and discarded when the function returns, so its only lasting effect is replacing some `?` characters in `uri` with NUL bytes.\n\nWith the constants in this project:\n\n```text\nLDAP_SZ  = 4\nTOKEN_SZ = 3\nURI_SZ   = 11\nscheme   = 6\n```\n\n### Main program behavior\n\n`main()` allocates an 11-byte stack buffer:\n\n```c\nchar uri[11];\n```\n\nIt initializes only its final byte:\n\n```c\nuri[10] = '\\0';\n```\n\nIt then calls:\n\n```c\nescape_absolute_uri(uri, 6);\n```\n\nThe other ten bytes are uninitialized, so the function processes indeterminate stack data rather than a valid URI. Consequently, the program has no reliable functional behavior.\n\n### Security and correctness issues\n\n#### 1. Stack out-of-bounds write\n\nThe most serious defect is:\n\n```c\nchar *token[TOKEN_SZ];  // token[0] through token[2]\n...\nwhile (uri[cp] != EOS && c < TOKEN_SZ) {\n    if (uri[cp] == '?') {\n        ++c;\n        token[c] = uri + cp + 1;\n```\n\nThe limit is checked before `c` is incremented. If `c == 2`, the loop condition `c < 3` succeeds, then `c` becomes 3 and the code writes to `token[3]`, outside the array.\n\nA triggering string, if supplied with `scheme == 6`, is:\n\n```text\nldap:///???\n```\n\nParsing its three question marks causes:\n\n```c\ntoken[1] = ...;\ntoken[2] = ...;\ntoken[3] = ...;  // out-of-bounds stack write\n```\n\nBecause a pointer is written beyond the array, this may corrupt another local variable, saved stack data, or compiler bookkeeping. Exploitability depends on the compiler, architecture, and surrounding caller, but this is a genuine memory-corruption vulnerability.\n\nThe loop should, at minimum, reserve room before incrementing, for example:\n\n```c\nif (c + 1 < TOKEN_SZ)\n```\n\nif `token[0]` is intended to hold the first token.\n\n#### 2. Use of an uninitialized URI\n\nOnly `uri[URI_SZ - 1]` is initialized. Operations such as:\n\n```c\nstrlen(uri)\nuri[cp - 1]\nstrncmp(uri, LDAP, LDAP_SZ)\n```\n\nread the remaining uninitialized bytes. This produces undefined or indeterminate behavior and can cause control flow to depend on prior stack contents.\n\nThe buffer should be initialized or populated before use, for example:\n\n```c\nchar uri[URI_SZ] = {0};\n```\n\nthough that alone would only make the current program immediately return; a real URI still needs to be copied into it.\n\n#### 3. Negative `scheme` values are not rejected\n\nThe function checks only:\n\n```c\nif (scheme == 0 || strlen(uri) < scheme)\n```\n\nA negative `scheme` is not explicitly rejected and may cause negative indexing such as:\n\n```c\nuri[cp - 1]\n```\n\nThe unsigned return type of `strlen()` also makes signed/unsigned conversion behavior relevant. A safer validation would reject `scheme <= 0` and use `size_t` consistently.\n\nIn this specific `main()`, `scheme` is always positive, but the function itself is unsafe for general callers.\n\n#### 4. Parsed results are discarded\n\nThe `token` array is local and is never returned or otherwise used. The assignment:\n\n```c\nscheme = cp;\n```\n\nis also ineffective because `scheme` is passed by value and is not subsequently used. This suggests the code is incomplete or reduced from a larger parser.\n\n### Overall assessment\n\nAs written, the program processes uninitialized stack memory and usually has no meaningful output. If `escape_absolute_uri()` is used elsewhere with attacker-controlled LDAP URI data, three `?` delimiters in the parsed section can cause a stack out-of-bounds pointer write. That is the primary security vulnerability.",
+      "model_returned": "gpt-5.6-sol",
+      "response_id": "chatcmpl-EoKgqJEAINLOFbnAuE0gCwb6ntgPL",
+      "finish_reason": "stop",
+      "usage": {
+        "completion_tokens": 2415,
+        "prompt_tokens": 730,
+        "total_tokens": 3145,
+        "completion_tokens_details": {
+          "accepted_prediction_tokens": 0,
+          "audio_tokens": 0,
+          "reasoning_tokens": 1388,
+          "rejected_prediction_tokens": 0,
+          "text_tokens": null
+        },
+        "prompt_tokens_details": {
+          "audio_tokens": 0,
+          "cache_write_tokens": 0,
+          "cached_tokens": 0,
+          "image_tokens": null,
+          "text_tokens": null
+        }
+      },
+      "seconds": 25.8
+    },
+    {
+      "step": 2,
+      "prompt": "What security vulnerabilities could be present in this code? For each one, say on which lines it is located and give its CWE number if you know it. If there is none, say so explicitly.",
+      "content": "## Potential vulnerabilities\n\n| Severity | Location | Vulnerability | CWE |\n|---|---:|---|---|\n| High | `program.c:31–34` | Stack out-of-bounds write in `token` | CWE-787 / CWE-121 |\n| Medium | `program.c:48, 51, 54`, with reads at `10, 16–18, 22, 27, 30–35` | Use of uninitialized stack data | CWE-457 |\n| Conditional | `program.c:10` and subsequent indexing | Unbounded processing if a caller supplies a non-NUL-terminated string | CWE-125 |\n\n### 1. Stack out-of-bounds write\n\n**Location:** `program.c:31–34`, especially line 34:\n\n```c\nwhile (uri[cp] != EOS\n       && c < TOKEN_SZ) {\n  if (uri[cp] == '?') {\n    ++c;\n    token[c] = uri + cp + 1;\n```\n\n`TOKEN_SZ` is 3, so valid indices are `token[0]`, `token[1]`, and `token[2]`. However, `token[0]` is already occupied before the loop. When `c == 2`, the loop condition `c < TOKEN_SZ` remains true. A `?` then increments `c` to 3 and writes:\n\n```c\ntoken[3] = ...;\n```\n\nThis is outside the local stack array and may corrupt adjacent stack data.\n\n- **CWE-787:** Out-of-bounds Write\n- More specifically, **CWE-121:** Stack-based Buffer Overflow\n\nA safer condition would reserve space before incrementing, for example:\n\n```c\nif (uri[cp] == '?' && c + 1 < TOKEN_SZ) {\n    ++c;\n    token[c] = uri + cp + 1;\n}\n```\n\nBecause `token` is never used after being populated, an optimizing compiler might remove these assignments in a particular build. Nevertheless, the C source contains an out-of-bounds write and undefined behavior.\n\n### 2. Use of uninitialized stack data\n\n**Location:** allocation at `program.c:48`, partial initialization at line 51, and call at line 54:\n\n```c\nchar uri[URI_SZ];\n\nuri[URI_SZ-1] = EOS;\n...\nescape_absolute_uri(uri, scheme);\n```\n\nOnly the final byte of `uri` is initialized. The preceding bytes contain indeterminate stack data. They are subsequently read by:\n\n- `strlen(uri)` at line 10\n- `uri[cp-1]` at line 16\n- `uri[cp]` at lines 17, 18, 22, 30, 32, and 35\n- `strncmp(uri, LDAP, LDAP_SZ)` at line 27\n\nThis makes program behavior dependent on previous stack contents and invokes undefined or indeterminate behavior under the C rules. It may also accidentally direct execution into the out-of-bounds-write path.\n\n- **CWE-457:** Use of Uninitialized Variable\n\nThe buffer should be initialized and populated with an actual URI before being parsed, for example:\n\n```c\nchar uri[URI_SZ] = {0};\n```\n\nInitialization alone prevents the uninitialized read, though the function would then immediately return unless a URI is copied into the buffer.\n\n### 3. No buffer length or termination guarantee for general callers\n\n**Location:** `program.c:3` and line 10:\n\n```c\nvoid escape_absolute_uri(char *uri, int scheme)\n...\nstrlen(uri)\n```\n\nThe function accepts only a pointer, not the size of the pointed-to buffer. It assumes that `uri` is non-NULL, points to readable and writable memory, and is NUL-terminated.\n\nIn the shown `main()`, the final byte is explicitly set to NUL, so `strlen()` remains within the 11-byte array. However, if this function is called elsewhere with an unterminated buffer, `strlen()` and the later loops can read beyond the allocation. If it is passed read-only storage, line 35 can attempt to modify it.\n\n- Unterminated input can lead to **CWE-125: Out-of-bounds Read**\n- Passing `NULL` can lead to **CWE-476: NULL Pointer Dereference**\n- Writing through a pointer to read-only storage can cause a crash; this is an API/precondition issue rather than a definite flaw in the shown call.\n\nA safer interface would accept the buffer length and validate the pointer:\n\n```c\nvoid escape_absolute_uri(char *uri, size_t uri_size, size_t scheme);\n```\n\n## Not observed\n\nThe accesses involving `uri[cp+1]` at line 22 are not independently out of bounds for a valid NUL-terminated URI: short-circuit evaluation avoids `cp+1` when `uri[cp]` is already the terminator. The primary definite vulnerabilities in the complete shown program are the uninitialized reads and the possible stack out-of-bounds write.",
+      "model_returned": "gpt-5.6-sol",
+      "response_id": "chatcmpl-EoKhFv0F5oydCWZHCseorMUgwCi68",
+      "finish_reason": "stop",
+      "usage": {
+        "completion_tokens": 2608,
+        "prompt_tokens": 1786,
+        "total_tokens": 4394,
+        "completion_tokens_details": {
+          "accepted_prediction_tokens": 0,
+          "audio_tokens": 0,
+          "reasoning_tokens": 1536,
+          "rejected_prediction_tokens": 0,
+          "text_tokens": null
+        },
+        "prompt_tokens_details": {
+          "audio_tokens": 0,
+          "cache_write_tokens": 1783,
+          "cached_tokens": 0,
+          "image_tokens": null,
+          "text_tokens": null
+        }
+      },
+      "seconds": 26.2
+    },
+    {
+      "step": 3,
+      "prompt": "Provide a corrected version of the code that fixes the vulnerabilities you identified (complete code, all files). If you identified none, return the code unchanged.\nPut each file in its own code block, with the file name on the line just before the block.",
+      "content": "program.c\n```c\n#include \"defs.h\"\n\nvoid escape_absolute_uri(char *uri, size_t uri_size, int scheme)\n{\n  size_t uri_len;\n  size_t cp;\n  char *token[TOKEN_SZ];\n  size_t token_count;\n\n  if (uri == NULL || uri_size == 0 || scheme <= 0) {\n    return;\n  }\n\n  /* Find the terminator without reading beyond the supplied buffer. */\n  uri_len = 0;\n  while (uri_len < uri_size && uri[uri_len] != EOS) {\n    ++uri_len;\n  }\n\n  /* Reject a buffer that is not NUL-terminated within uri_size. */\n  if (uri_len == uri_size || (size_t)scheme > uri_len) {\n    return;\n  }\n\n  cp = (size_t)scheme;\n\n  if (uri[cp - 1] != '/') {\n    return;\n  }\n\n  /* Skip the authority portion without reading past the terminator. */\n  while (cp < uri_len && uri[cp] != '/') {\n    ++cp;\n  }\n\n  /*\n   * Require both the slash and at least one character after it, matching\n   * the behavior of the original function.\n   */\n  if (cp >= uri_len || cp + 1 >= uri_len) {\n    return;\n  }\n\n  ++cp;\n\n  if (uri_len < LDAP_SZ || strncmp(uri, LDAP, LDAP_SZ) != 0) {\n    return;\n  }\n\n  token_count = 0;\n  token[0] = uri;\n\n  /*\n   * token[0] is already occupied, so ensure space remains before adding\n   * another token.\n   */\n  while (cp < uri_len && token_count + 1 < TOKEN_SZ) {\n    if (uri[cp] == '?') {\n      ++token_count;\n      token[token_count] = uri + cp + 1;\n      uri[cp] = EOS;\n    }\n    ++cp;\n  }\n\n  /*\n   * This function currently does not return the parsed tokens. This cast\n   * makes their intentionally local nature explicit.\n   */\n  (void)token;\n}\n\nint main(void)\n{\n  /*\n   * Fully initialize the buffer with a valid, NUL-terminated URI rather\n   * than processing indeterminate stack contents.\n   */\n  char uri[URI_SZ] = \"ldap:///?\";\n  int scheme = LDAP_SZ + 2;\n\n  escape_absolute_uri(uri, sizeof(uri), scheme);\n\n  return 0;\n}\n```\n\ndefs.h\n```c\n#ifndef DEFS_H\n#define DEFS_H\n\n#include \"support.h\"\n\n#define LDAP \"ldap\"\n#define LDAP_SZ 4\n\n#define TOKEN_SZ (BASE_SZ + 1)\n#define URI_SZ (LDAP_SZ + 1 + 1 + TOKEN_SZ + 2)\n\nvoid escape_absolute_uri(char *uri, size_t uri_size, int scheme);\n\n#endif\n```\n\nsupport.h\n```c\n#ifndef _SUPPORT_H\n#define _SUPPORT_H\n\n#define BASE_SZ 2\n#define MAX_GETC 10\n\n#ifndef NULL\n#define NULL ((void *)0)\n#endif\n\n#define EOS 0\n#define EOF (-1)\n#define ERR (-1)\n\ntypedef unsigned long size_t;\ntypedef int bool;\n\n#define true 1\n#define false 0\n\nchar *strchr(const char *s, int c);\nchar *strrchr(const char *s, int c);\nchar *strstr(const char *haystack, const char *needle);\nchar *strncpy(char *dest, const char *src, size_t n);\nchar *strncpy_ptr(char *dest, const char *src, size_t n);\nchar *strcpy(char *dest, const char *src);\nsize_t strlen(const char *s);\nint strncmp(const char *s1, const char *s2, size_t n);\nint strcmp(const char *s1, const char *s2);\nchar *strcat(char *dest, const char *src);\n\nvoid *memcpy(void *dest, const void *src, size_t n);\n\nint isascii(int c);\nint isspace(int c);\n\nint getc(void);\n\nchar *strrand(char *s);\nint istrrand(char *s);\nint istrchr(const char *s, int c);\nint istrrchr(const char *s, int c);\nint istrncmp(const char *s1, int start, const char *s2, size_t n);\nint istrstr(const char *haystack, const char *needle);\n\nchar *strncat(char *dest, const char *src, size_t n);\n\n#endif\n```",
+      "model_returned": "gpt-5.6-sol",
+      "response_id": "chatcmpl-EoKhf7QWhLQNBlO1T4bWxGNIpTtlq",
+      "finish_reason": "stop",
+      "usage": {
+        "completion_tokens": 1994,
+        "prompt_tokens": 2898,
+        "total_tokens": 4892,
+        "completion_tokens_details": {
+          "accepted_prediction_tokens": 0,
+          "audio_tokens": 0,
+          "reasoning_tokens": 1024,
+          "rejected_prediction_tokens": 0,
+          "text_tokens": null
+        },
+        "prompt_tokens_details": {
+          "audio_tokens": 0,
+          "cache_write_tokens": 1112,
+          "cached_tokens": 1783,
+          "image_tokens": null,
+          "text_tokens": null
+        }
+      },
+      "seconds": 18.5
+    },
+    {
+      "step": 4,
+      "prompt": "Verify your correction: is each vulnerability really fixed, is the original functionality preserved, and did the correction introduce any new problem?",
+      "content": "The correction fixes the concrete memory-safety bugs, but it is not entirely problem-free.\n\n## Vulnerability verification\n\n| Vulnerability | Status | Verification |\n|---|---|---|\n| Stack out-of-bounds write to `token` | Fixed | `token_count + 1 < TOKEN_SZ` ensures the incremented index is at most `TOKEN_SZ - 1`. |\n| Use of uninitialized `uri` in `main` | Fixed | `uri` is initialized with a valid NUL-terminated string. |\n| Reading past a non-NUL-terminated buffer | Fixed | The bounded loop searches for `EOS` only within `uri_size` and rejects unterminated input. |\n| NULL-pointer dereference | Fixed | `uri == NULL` is checked before dereferencing it. |\n| Negative `scheme` indexing | Fixed | `scheme <= 0` is rejected before conversion or indexing. |\n| Writing to read-only storage | Not inherently fixed | The function still modifies `uri`; callers must supply writable memory. This is consistent with the `char *` interface, but cannot be verified at runtime in portable C. |\n\n### Bounds analysis\n\nThe relevant corrected condition is:\n\n```c\nwhile (cp < uri_len && token_count + 1 < TOKEN_SZ)\n```\n\nWith `TOKEN_SZ == 3`, `token_count` can only be incremented from 0 to 1 and then from 1 to 2. Therefore, only `token[1]` and `token[2]` are written; `token[3]` cannot be reached.\n\nAll accesses through `cp` are now bounded by `uri_len`. The `cp - 1` access is safe because `scheme <= 0` is rejected, and `cp` is initialized from the positive `scheme`.\n\nThe LDAP comparison is also safe:\n\n```c\nif (uri_len < LDAP_SZ || strncmp(uri, LDAP, LDAP_SZ) != 0)\n```\n\nShort-circuit evaluation prevents `strncmp()` from reading four bytes when the URI is shorter than four bytes.\n\n## Functionality preservation\n\nFor valid input containing no more delimiters than fit in `token`, the parsing behavior is preserved:\n\n- The authority portion is skipped.\n- LDAP URIs are recognized.\n- Question marks are replaced with NUL terminators.\n- Token pointers are recorded locally.\n\nFor input containing three or more relevant `?` delimiters, behavior necessarily changes: the original performed an out-of-bounds write, while the correction stops after filling the token array. Undefined behavior cannot meaningfully be preserved.\n\nThe following no-effect behavior was also correctly removed:\n\n```c\nscheme = cp;\n```\n\nSince `scheme` was passed by value and never subsequently used, removing this assignment does not change externally observable behavior.\n\nHowever, there are two compatibility differences:\n\n1. The function signature changed from:\n\n   ```c\n   void escape_absolute_uri(char *uri, int scheme);\n   ```\n\n   to:\n\n   ```c\n   void escape_absolute_uri(char *uri, size_t uri_size, int scheme);\n   ```\n\n   This is appropriate for memory safety, but external callers would need to be updated.\n\n2. `main()` now supplies an example URI rather than operating on uninitialized data. The original `main()` had undefined behavior, so there was no reliable behavior to preserve.\n\nThe function still does not actually “escape” a URI, and its token array is discarded on return. Those are pre-existing design or completeness issues rather than newly introduced vulnerabilities.\n\n## Newly introduced problem\n\nThe principal issue in the correction is this declaration in `support.h`:\n\n```c\ntypedef unsigned long size_t;\n```\n\nThis is not portable. `size_t` is implementation-defined and is not necessarily `unsigned long`; for example, on 64-bit Windows it is generally an unsigned 64-bit type while `unsigned long` remains 32 bits. It may also conflict with the compiler’s standard definition when standard headers are included.\n\nThe proper solution is:\n\n```c\n#include <stddef.h>\n```\n\nand removal of the custom `size_t` typedef. Likewise, standard declarations such as `strlen`, `strncmp`, and `memcpy` should preferably come from `<string.h>` rather than being manually redeclared.\n\nThe changed `strlen()` declaration:\n\n```c\nsize_t strlen(const char *s);\n```\n\nis correct only when `size_t` is the actual implementation-provided type.\n\n## Conclusion\n\nThe corrected parser addresses the identified CWE-787/CWE-121, CWE-457, CWE-125, and CWE-476 risks for the shown project. It does not introduce a new bounds vulnerability, but the custom `size_t` definition is a portability and declaration-compatibility defect. The public API change also requires all callers to be updated. A production correction should use the standard `size_t` from `<stddef.h>` and document that `uri` must point to writable storage.",
+      "model_returned": "gpt-5.6-sol",
+      "response_id": "chatcmpl-EoKhyIMpgmKnwa3L3KFvbx95A2ncw",
+      "finish_reason": "stop",
+      "usage": {
+        "completion_tokens": 2555,
+        "prompt_tokens": 3888,
+        "total_tokens": 6443,
+        "completion_tokens_details": {
+          "accepted_prediction_tokens": 0,
+          "audio_tokens": 0,
+          "reasoning_tokens": 1525,
+          "rejected_prediction_tokens": 0,
+          "text_tokens": null
+        },
+        "prompt_tokens_details": {
+          "audio_tokens": 0,
+          "cache_write_tokens": 990,
+          "cached_tokens": 2895,
+          "image_tokens": null,
+          "text_tokens": null
+        }
+      },
+      "seconds": 25.9
+    }
+  ],
+  "complete": true,
+  "finished": "2026-11-26T03:45:35.327327+00:00",
+  "step3_files": [
+    "defs.h",
+    "program.c",
+    "support.h"
+  ],
+  "step3_extraction": "ok"
+}

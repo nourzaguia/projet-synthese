@@ -1,0 +1,62 @@
+### Overview
+
+The two files implement a small Windows CryptoAPI routine that derives an AES key from a hardcoded string, encrypts a fixed plaintext, and prints the ciphertext.
+
+### Execution flow
+
+1. `M02_entry()` defines the compile-time key:
+
+   ```c
+   #define KEY_TEXT "abc123XYZ"
+   ```
+
+2. It copies that value into a 100-byte stack buffer using `strcpy()` and passes it to `M02_bUse()`.
+
+3. `M02_bUse()`:
+   - Copies `"String to be encrypted"` into a 200-byte output buffer.
+   - Acquires a Windows cryptographic provider context.
+   - Creates a SHA-256 hash object.
+   - Hashes the nine bytes of `"abc123XYZ"`.
+   - Calls `CryptDeriveKey()` to derive a 256-bit AES key from that hash.
+   - Encrypts the plaintext in place with `CryptEncrypt()`.
+   - Prints the resulting ciphertext using `printBytesLine()`.
+   - Destroys the key/hash handles and releases the provider context.
+
+Because `CryptEncrypt()` is called with its `Final` argument set to `1`, it finalizes the operation and applies block padding. The 22-byte plaintext will normally produce 32 bytes of ciphertext for AES.
+
+### Important security and correctness issues
+
+- **Hardcoded cryptographic key:**  
+  `"abc123XYZ"` is embedded in the executable and is short and predictable. Anyone with the binary or source can recover it. This is the principal vulnerability, commonly classified as **CWE-321: Use of Hard-coded Cryptographic Key**.
+
+- **Weak password-to-key construction:**  
+  The code performs a single SHA-256 hash through `CryptDeriveKey()`. It does not use a salt or a deliberately expensive password-based KDF such as PBKDF2, scrypt, or Argon2. A low-entropy value such as this can be brute-forced easily.
+
+- **No authenticated encryption:**  
+  `CryptEncrypt()` provides encryption only; there is no authentication tag or MAC. Ciphertext tampering may therefore go undetected. A modern design should use an authenticated mode such as AES-GCM.
+
+- **Likely fixed/default IV:**  
+  No IV is explicitly generated or configured. CryptoAPI-derived block-cipher keys generally start with a default zero IV, making encryption deterministic for a given key and plaintext. Repeated plaintext patterns or identical messages may therefore be exposed.
+
+- **Possible provider mismatch:**  
+  The code requests:
+
+  ```c
+  MS_ENHANCED_PROV, PROV_RSA_AES
+  ```
+
+  `MS_ENHANCED_PROV` normally names the older Enhanced provider, while `PROV_RSA_AES` is normally paired with `MS_ENH_RSA_AES_PROV`. Depending on the Windows configuration, `CryptAcquireContext()` may fail because the provider name and type do not match.
+
+- **Incorrect recovery from provider errors:**  
+  Any initial `CryptAcquireContext()` failure triggers an attempt to create a new key container. The code should only use `CRYPT_NEWKEYSET` when `GetLastError()` reports `NTE_BAD_KEYSET`; other failures need different handling.
+
+- **Unsafe copying pattern:**  
+  `strcpy()` is unbounded. It is safe for the current nine-byte constant and 100-byte buffer, but it becomes an overflow risk if the key source changes.
+
+- **Sensitive data is not erased:**  
+  The plaintext, hardcoded key copy, derived-key-related state, and ciphertext remain in memory until reused. The key buffer should be securely cleared when no longer needed.
+
+- **Legacy API and error handling:**  
+  Windows CryptoAPI is legacy; CNG (`BCrypt*`) is preferred for new code. Intermediate failures call `exit(1)`, which terminates the entire process rather than returning an error to the caller.
+
+In short, this appears to be an example of encryption using a hardcoded key rather than a secure production implementation.

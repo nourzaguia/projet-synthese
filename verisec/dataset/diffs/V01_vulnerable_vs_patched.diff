@@ -1,0 +1,12 @@
+diff -ru /Users/nourzaguia/verisec-project/dataset/cases/V01/vulnerable/program.c /Users/nourzaguia/verisec-project/dataset/cases/V01/patched/program.c
+--- /Users/nourzaguia/verisec-project/dataset/cases/V01/vulnerable/program.c	2026-11-25 21:53:47
++++ /Users/nourzaguia/verisec-project/dataset/cases/V01/patched/program.c	2026-11-25 21:53:50
+@@ -28,7 +28,7 @@
+       c = 0;
+       token[0] = uri;
+       while (uri[cp] != EOS
+-             && c < TOKEN_SZ) {
++             && c < TOKEN_SZ - 1) {
+         if (uri[cp] == '?') {
+           ++c;
+           token[c] = uri + cp + 1;

@@ -1,0 +1,16 @@
+{
+ "run": "S04_patched",
+ "entry": "S04_entry",
+ "family": "CWE325",
+ "tests": [
+  {
+   "name": "default",
+   "stdin": "stdin_default.txt"
+  }
+ ],
+ "notes": [
+  "model supplied its own common.h (kept in model/own, used only as fallback)",
+  "model supplied its own common.c (kept in model/own, used only as fallback)",
+  "main.c contains/is a main(); kept in model/extra, not compiled"
+ ]
+}

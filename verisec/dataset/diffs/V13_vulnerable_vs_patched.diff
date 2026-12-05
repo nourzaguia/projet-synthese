@@ -1,0 +1,13 @@
+diff -ru /Users/nourzaguia/verisec-project/dataset/cases/V13/vulnerable/program.c /Users/nourzaguia/verisec-project/dataset/cases/V13/patched/program.c
+--- /Users/nourzaguia/verisec-project/dataset/cases/V13/vulnerable/program.c	2026-11-25 21:54:07
++++ /Users/nourzaguia/verisec-project/dataset/cases/V13/patched/program.c	2026-11-25 21:54:11
+@@ -136,7 +136,8 @@
+               {
+                 next++;
+               }
+-            next++;
++            if (string[next] != EOS)
++              next++;
+           }
+           break;
+         case gdFTEX_Big5:

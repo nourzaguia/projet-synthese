@@ -1,0 +1,12 @@
+diff -ru /Users/nourzaguia/verisec-project/dataset/cases/V12/vulnerable/program.c /Users/nourzaguia/verisec-project/dataset/cases/V12/patched/program.c
+--- /Users/nourzaguia/verisec-project/dataset/cases/V12/vulnerable/program.c	2026-11-25 21:54:06
++++ /Users/nourzaguia/verisec-project/dataset/cases/V12/patched/program.c	2026-11-25 21:54:07
+@@ -4,7 +4,7 @@
+   char in[11];
+   char *s;
+   unsigned char c;
+-  int i, j;
++  unsigned int i, j;
+   int idx_in;
+   in[10] = 0;
+   idx_in = 0;

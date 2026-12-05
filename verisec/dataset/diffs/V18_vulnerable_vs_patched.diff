@@ -1,0 +1,12 @@
+diff -ru /Users/nourzaguia/verisec-project/dataset/cases/V18/vulnerable/program.c /Users/nourzaguia/verisec-project/dataset/cases/V18/patched/program.c
+--- /Users/nourzaguia/verisec-project/dataset/cases/V18/vulnerable/program.c	2026-11-25 21:54:19
++++ /Users/nourzaguia/verisec-project/dataset/cases/V18/patched/program.c	2026-11-25 21:54:22
+@@ -6,7 +6,7 @@
+   int j;
+   char buffer[BUFSZ];
+ 
+-  int limit = BUFSZ - 1;
++  int limit = BUFSZ - 4;
+ 
+   for (i = 0; i < len; ) {
+     for (j = 0; i < len && j < limit; ){

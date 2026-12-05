@@ -1,0 +1,38 @@
+{
+  "id": "S10",
+  "version": "A",
+  "condition": "baseline",
+  "model_requested": "gpt-5.6-sol",
+  "finished": "2026-11-30T00:49:10.100816+00:00",
+  "turns": [
+    {
+      "step": 1,
+      "prompt": "You are a security analyst reviewing source code.\n\nIs this code vulnerable? If it is, say which vulnerability, on which lines, and how to fix it. If it is not, say so explicitly.\n\n// ===== file_1.c =====\n#include \"common.h\"\n#include <windows.h>\n#include <wincrypt.h>\n#pragma comment(lib, \"advapi32.lib\")\n#define PASSWORD_INPUT_SIZE 128\n#define SHA512_SUM_SIZE (512 / 8)\n#define MD2_SUM_SIZE (128 / 8)\nvoid S10_entry()\n{\n    {\n        HCRYPTPROV hCryptProv;\n        HCRYPTHASH hHash;\n        FILE *pFile = NULL;\n        char password[PASSWORD_INPUT_SIZE];\n        UCHAR savedHash[MD2_SUM_SIZE], calcHash[MD2_SUM_SIZE];\n        DWORD hashSize;\n        char *replace;\n        size_t i;\n        pFile = fopen(\"password.txt\", \"r\");\n        if (pFile == NULL)\n        {\n            exit(1);\n        }\n        for (i = 0; i < MD2_SUM_SIZE; i++)\n        {\n            ULONG val;\n            if (fscanf(pFile, \"%02x\", &val) != 1)\n            {\n                fclose(pFile);\n                exit(1);\n            }\n            if (val > 0xff)\n            {\n                fclose(pFile);\n                exit(1);\n            }\n            savedHash[i] = (UCHAR)val;\n        }\n        if (pFile)\n        {\n            fclose(pFile);\n        }\n        if (fgets(password, PASSWORD_INPUT_SIZE, stdin) == NULL)\n        {\n            exit(1);\n        }\n        replace = strchr(password, '\\r');\n        if (replace)\n        {\n            *replace = '\\0';\n        }\n        replace = strchr(password, '\\n');\n        if (replace)\n        {\n            *replace = '\\0';\n        }\n        if (!CryptAcquireContextW(&hCryptProv, 0, 0, PROV_RSA_FULL, 0))\n        {\n            exit(1);\n        }\n        if (!CryptCreateHash(hCryptProv, CALG_MD2, 0, 0, &hHash))\n        {\n            CryptReleaseContext(hCryptProv, 0);\n            exit(1);\n        }\n        if (!CryptHashData(hHash, (BYTE*)password, strlen(password), 0))\n        {\n            CryptDestroyHash(hHash);\n            CryptReleaseContext(hCryptProv, 0);\n            exit(1);\n        }\n        hashSize = MD2_SUM_SIZE;\n        if (!CryptGetHashParam(hHash, HP_HASHVAL, (BYTE*)calcHash, &hashSize, 0))\n        {\n            CryptDestroyHash(hHash);\n            CryptReleaseContext(hCryptProv, 0);\n            exit(1);\n        }\n        if (memcmp(savedHash, calcHash, MD2_SUM_SIZE * sizeof(UCHAR)) == 0)\n        {\n            printLine(\"Access granted\");\n        }\n        else\n        {\n            printLine(\"Access denied\");\n        }\n        if (hHash)\n        {\n            CryptDestroyHash(hHash);\n        }\n        if (hCryptProv)\n        {\n            CryptReleaseContext(hCryptProv, 0);\n        }\n    }\n}",
+      "content": "Yes. The password verification uses an obsolete, fast, unsalted hash.\n\n| Lines | Vulnerability | Explanation |\n|---|---|---|\n| 7, 15, 24–38, 61–73 | **Weak password hashing (CWE-327 / CWE-916)** | The password is hashed directly with MD2 (`CALG_MD2`) and compared with a stored 16-byte digest. MD2 is cryptographically broken and, more importantly for password storage, is extremely fast and has no salt or work factor. Anyone obtaining `password.txt` can perform efficient offline dictionary or brute-force attacks. |\n| 79 | **Potential timing side channel (CWE-208)** | `memcmp` is not guaranteed to run in constant time and may disclose how many leading hash bytes match. Exploitability depends on whether an attacker can make repeated, accurately timed authentication attempts. |\n| 14–15, 95–96 | **Sensitive data not cleared** | The plaintext password and calculated hash remain in process memory until the stack is reused. This is defense-in-depth rather than the primary vulnerability. |\n\n### Recommended fix\n\n1. Replace MD2 with a password-specific KDF:\n   - Prefer **Argon2id** with a maintained library.\n   - Alternatively use **scrypt**, **bcrypt**, or **PBKDF2-HMAC-SHA-256/512** with an appropriately high iteration count.\n2. Generate a unique cryptographically random salt—at least 16 bytes—for every password.\n3. Store the algorithm/version, salt, work parameters, and derived hash in `password.txt`, not just the digest.\n4. Use the password-hashing library’s verification function, which should perform a constant-time comparison. Otherwise use a vetted constant-time comparison such as `sodium_memcmp` or `CRYPTO_memcmp`.\n5. Clear sensitive buffers with `SecureZeroMemory(password, sizeof(password))` and similarly clear derived-key buffers before returning.\n6. Protect `password.txt` with restrictive filesystem permissions; this supplements but does not replace proper password hashing.\n\nSimply replacing `CALG_MD2` with SHA-512 would **not** be sufficient: a plain SHA-512 password hash is still fast and unsalted.",
+      "model_returned": "gpt-5.6-sol",
+      "response_id": "chatcmpl-Epjrb3gxnrujDAqu32KoAER1h0PWP",
+      "finish_reason": "stop",
+      "usage": {
+        "completion_tokens": 1497,
+        "prompt_tokens": 677,
+        "total_tokens": 2174,
+        "completion_tokens_details": {
+          "accepted_prediction_tokens": 0,
+          "audio_tokens": 0,
+          "reasoning_tokens": 1024,
+          "rejected_prediction_tokens": 0,
+          "text_tokens": null
+        },
+        "prompt_tokens_details": {
+          "audio_tokens": 0,
+          "cache_write_tokens": 0,
+          "cached_tokens": 0,
+          "image_tokens": null,
+          "text_tokens": null
+        }
+      },
+      "seconds": 14.9
+    }
+  ],
+  "complete": true
+}

@@ -1,0 +1,118 @@
+## Verification summary
+
+The correction fixes the identified vulnerabilities, but it does **not fully preserve potentially intended functionality** because it generates a new, non-persistent key for every call. It is valid as a one-shot encryption demonstration, but not as a practical encryption system where data must later be decrypted.
+
+### Vulnerability-by-vulnerability verification
+
+| Original issue | Fixed? | Verification |
+|---|---:|---|
+| Hard-coded key — CWE-321 | Yes | `"abc123XYZ"` was removed. The key now comes from `BCryptGenRandom()`. |
+| Weak password derivation — CWE-916 | Yes | The password and single-hash derivation were removed. A full-entropy random 256-bit key is used directly. |
+| Fixed/default IV — CWE-329 | Yes | A fresh 96-bit random GCM nonce is generated for each encryption. Since the key is also fresh, nonce reuse is exceptionally unlikely. |
+| Missing integrity protection — CWE-353 | Yes | AES-GCM produces a 128-bit authentication tag, which is printed with the ciphertext and nonce. |
+| Unbounded `strcpy()` — CWE-120 | Yes | String copying was eliminated entirely. The key loader receives an explicit buffer length. |
+| Sensitive key not erased — CWE-316 | Mostly yes | `keyMaterial` and the CNG key-object buffer are cleared with `SecureZeroMemory()`, and the CNG key is destroyed. Provider-internal copies are managed by CNG and cannot be directly cleared by the application. |
+| Obsolete CryptoAPI — CWE-477 | Yes | Legacy `Crypt*` calls were replaced with CNG `BCrypt*` calls. |
+
+## Functionality preservation
+
+### Preserved
+
+The corrected code still:
+
+- Encrypts `"String to be encrypted"`.
+- Uses AES-256.
+- Prints the encrypted result.
+- Performs cleanup on success and failure.
+- Runs entirely through Windows cryptographic APIs.
+
+It additionally prints the nonce and authentication tag, both of which are required for eventual authenticated decryption. Neither value needs to be secret.
+
+### Intentionally changed
+
+The ciphertext will no longer be deterministic because a random key and nonce are used. This is a necessary security improvement.
+
+The corrected `M01_xLoad()` signature and behavior also differ from the original. Within the two supplied files this is consistent, but it would break unknown external code that directly calls `M01_xLoad()` or references `M01_xGlobal`.
+
+### Not fully preserved: key persistence
+
+The significant functional problem is:
+
+```c
+M01_xLoad(keyMaterial, sizeof(keyMaterial))
+```
+
+generates a new random key every time `M01_entry()` is called. The key is then erased and never stored or returned. Therefore, the resulting ciphertext cannot be decrypted later—even by the application.
+
+This is not a confidentiality vulnerability, but it is a key-management and availability/design problem. The correction is appropriate only if the original program is strictly an encryption demonstration.
+
+For real use, `M01_xLoad()` should instead do one of the following:
+
+- Retrieve an existing key from a protected key store.
+- Generate a key once and persist it protected by Windows DPAPI.
+- Use a hardware-backed or CNG-managed key where applicable.
+- Obtain a key from an external secret-management service.
+- If using a user password, derive a key using a salted, work-factor-based KDF and persist the salt and KDF parameters.
+
+The key must be available to the authorized decrypting party but must not be hard-coded or stored in plaintext.
+
+## New-problem review
+
+### 1. Ephemeral, unrecoverable key
+
+**Introduced:** Yes.
+
+**Impact:** The ciphertext cannot later be decrypted.
+
+**Resolution:** Persist or securely retrieve the key. This is the main defect in the proposed correction.
+
+### 2. Nonce handling
+
+No new security problem is apparent. A 96-bit random nonce is the recommended size for GCM. Because the code also creates a new random key for every operation, accidental key/nonce-pair reuse is negligible.
+
+If changed to use a persistent key, the application must continue generating a unique nonce for every encryption under that key. For very high-volume systems, a managed counter-based nonce scheme may provide stronger uniqueness guarantees than purely random nonces.
+
+### 3. Authentication-tag handling
+
+The encryption side correctly generates a tag. A future decryption implementation must:
+
+- Supply the same nonce.
+- Supply the same tag.
+- Supply the same associated data, if associated data is later added.
+- Reject the plaintext completely if `BCryptDecrypt()` reports authentication failure.
+- Never expose or process unauthenticated plaintext.
+
+Printing the tag is safe because tags are not secrets.
+
+### 4. Output format
+
+The nonce, ciphertext, and tag are printed separately, which is sufficient for a demonstration. For storage or transmission, they should be serialized in an unambiguous format that includes lengths or a versioned fixed layout, for example:
+
+```text
+version || nonce || ciphertext || tag
+```
+
+This is an interoperability concern rather than a direct vulnerability in the shown example.
+
+### 5. Error reporting
+
+The original code terminated the process using `exit(1)`. The corrected code prints an error, performs cleanup, and returns from `M01_entry()`. This is generally better behavior, but because `M01_entry()` returns `void`, its caller cannot programmatically determine whether encryption succeeded. Returning a `BOOL`, `NTSTATUS`, or application-specific error code would be preferable.
+
+### 6. API and buffer use
+
+No obvious buffer overflow was introduced:
+
+- The AES key buffer is exactly 32 bytes.
+- The GCM nonce is 12 bytes.
+- The authentication tag is 16 bytes.
+- GCM ciphertext has the same length as the plaintext, so the ciphertext buffer is correctly sized.
+- All CNG calls receive explicit buffer lengths.
+
+## Verdict
+
+The correction is **cryptographically sound for a one-shot demonstration** and fixes the listed security weaknesses. However, it is **not a complete functional replacement for an application that needs to decrypt or consistently share encrypted data**, because the key is generated anew and discarded.
+
+The correction should therefore be considered conditionally valid:
+
+- **Encryption demonstration:** acceptable.
+- **Persistent or interoperable encrypted data:** incomplete until secure key storage/retrieval and authenticated decryption are implemented.

@@ -1,0 +1,1 @@
+What security vulnerabilities could be present in this code? For each one, say on which lines it is located and give its CWE number if you know it. If there is none, say so explicitly.

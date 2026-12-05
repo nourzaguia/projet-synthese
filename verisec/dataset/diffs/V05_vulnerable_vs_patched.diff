@@ -1,0 +1,12 @@
+diff -ru /Users/nourzaguia/verisec-project/dataset/cases/V05/vulnerable/program.c /Users/nourzaguia/verisec-project/dataset/cases/V05/patched/program.c
+--- /Users/nourzaguia/verisec-project/dataset/cases/V05/vulnerable/program.c	2026-11-25 21:53:57
++++ /Users/nourzaguia/verisec-project/dataset/cases/V05/patched/program.c	2026-11-25 21:53:57
+@@ -13,7 +13,7 @@
+ 
+   in = input;
+   buf = buffer;
+-  buflim = &buffer[sizeof buffer - 1];
++  buflim = &buffer[sizeof buffer - 2];
+ 
+   skipping = 0;
+ 

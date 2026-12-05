@@ -1,0 +1,24 @@
+Line numbers below refer to the code exactly as shown.
+
+| Lines | Vulnerability | CWE | Explanation |
+|---|---|---|---|
+| **61–66** | Use of broken cryptographic algorithm | **CWE-327: Use of a Broken or Risky Cryptographic Algorithm** | The password is hashed with **MD2** (`CALG_MD2`). MD2 is obsolete and cryptographically broken and must not be used for authentication. |
+| **19–38, 61–79** | Unsalted, fast password hashing | **CWE-759: Use of a One-Way Hash without a Salt**; also **CWE-916: Use of Password Hash With Insufficient Computational Effort** | The stored value is a raw MD2 digest with no salt or work factor. Anyone who obtains `password.txt` can perform efficient offline dictionary or brute-force attacks. A password-specific KDF such as Argon2id, scrypt, bcrypt, or PBKDF2 should be used with a unique salt. |
+| **79** | Potential timing side channel | **CWE-208: Observable Timing Discrepancy** | `memcmp` may stop at the first differing byte, so comparison time can depend on how many leading bytes match. Exploitability depends on whether an attacker can make many accurately timed attempts. A constant-time comparison should be used for secret authentication values. |
+| **43, 66** | Password input is silently truncated | **CWE-187: Partial String Comparison** or **CWE-20: Improper Input Validation** | `fgets` reads at most 127 characters. The code does not check whether the entire line was consumed. Consequently, a 127-byte valid password could also be accepted when arbitrary characters are appended after its first 127 bytes. Longer input should be rejected or fully consumed and processed. |
+| **43, 66** | Embedded NUL causes partial password processing | **CWE-187: Partial String Comparison** | `fgets` can store an embedded `'\0'` when input is supplied through a pipe or file, but `strlen(password)` hashes only the bytes before that NUL. Data following it is ignored. This is less relevant for normal interactive terminal input but is still an input-validation weakness. |
+| **14–15, 87–96** | Password remains in process memory | **CWE-316: Cleartext Storage of Sensitive Information in Memory or on Disk** | The plaintext `password` buffer is not securely erased before the function returns. It may remain recoverable from stack memory or a process dump. The calculated hash could also be cleared. A compiler-resistant secure-zero operation should be used. |
+| **19** | Relative path used for authentication data | **CWE-426: Untrusted Search Path** / potentially **CWE-427: Uncontrolled Search Path Element** | `fopen("password.txt", "r")` resolves the file relative to the process’s current working directory. If an attacker can control that directory or place a file there, they can provide a hash for a password they know and obtain access. An absolute path and appropriately restrictive file permissions should be used. This is contextual: it is not exploitable if the working directory and file are securely controlled. |
+| **27** | Incorrect `scanf` argument type | **CWE-686: Function Call With Incorrect Argument Type** | `%x` formally expects an `unsigned int *`, but the argument is `ULONG *`, normally an `unsigned long *`. Those types happen to have the same size on Windows, but the mismatch is formally undefined behavior. Use an `unsigned int`, or use the matching format specifier such as `%02lx` if appropriate. |
+
+### Additional contextual concern
+
+There is no rate limiting, delay, or lockout visible around the comparison at lines **79–86**. If callers can invoke this function repeatedly, that could permit unlimited password guessing:
+
+- **CWE-307: Improper Restriction of Excessive Authentication Attempts**
+
+However, this cannot be confirmed from this function alone because rate limiting may exist elsewhere in the application.
+
+### What is not present
+
+There is no obvious classic stack-buffer overflow in the shown code: `fgets` is given the correct buffer size. The main security problem is the use of raw, unsalted **MD2** for password verification.

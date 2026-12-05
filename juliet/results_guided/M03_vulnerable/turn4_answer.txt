@@ -1,0 +1,98 @@
+## Verification by vulnerability
+
+| Previously identified issue | Fixed? | Assessment |
+|---|---:|---|
+| Hard-coded key (`KEY_TEXT`) | **Yes** | The replacement generates 32 random bytes using `BCryptGenRandom` and does not embed a secret in the binary. |
+| Low-entropy key / insufficient KDF | **Yes** | The code now uses a full-entropy, randomly generated 256-bit AES key. No password derivation is involved. |
+| Predictable/default CBC IV | **Yes** | CBC was replaced with AES-GCM, and a fresh 96-bit random nonce is generated for each operation. Because a new key is also generated per call, nonce reuse under the same key is not a realistic issue in this implementation. |
+| Missing integrity/authentication | **Yes, with a consumer requirement** | AES-GCM creates a 128-bit authentication tag. Any future decryption code must supply and verify that tag with `BCryptDecrypt`; merely storing the tag without verifying it would not provide integrity protection. |
+| Unbounded `strcpy` | **Yes** | The string copy and fixed-size character key buffer were removed entirely. |
+| Key left in stack memory | **Yes, as far as normal C code permits** | `SecureZeroMemory` clears the raw key on every return path. The CNG key is destroyed, and the provider key-object buffer is cleared before being freed. |
+| Provider-name/type mismatch | **Yes** | Legacy CryptoAPI provider selection was replaced with `BCryptOpenAlgorithmProvider(BCRYPT_AES_ALGORITHM)`. |
+| Inappropriate persistent key-container creation | **Yes** | CNG is used without creating a persistent key container. |
+| Abrupt `exit(1)` error handling | **Yes** | Errors now propagate through Boolean return values, and cleanup is performed before returning. |
+
+## Functionality preservation
+
+The principal behavior is preserved:
+
+1. `M03_entry` obtains an encryption key.
+2. The key passes through `M03_bUse` to `M03_cUse`.
+3. `"String to be encrypted"` is encrypted.
+4. The resulting cryptographic output is printed.
+
+The encryption is now randomized and authenticated, so the output intentionally differs on every invocation. The nonce and authentication tag are printed in addition to the ciphertext.
+
+However, there are two important compatibility differences.
+
+### 1. The ciphertext cannot be decrypted after the function returns
+
+The generated key is erased and is neither returned nor stored. This is secure for a demonstration that only prints encrypted bytes, but it is not functional for an application that must later decrypt the data.
+
+The original hard-coded key was insecure, but reproducible. A production correction must obtain the key from an appropriate key-management mechanism, for example:
+
+- DPAPI-protected storage;
+- Windows Credential Manager;
+- a certificate-backed key;
+- an HSM or external key-management service; or
+- a password KDF with a random salt and appropriate cost, if a password is genuinely required.
+
+Thus, the encryption demonstration is preserved, but persistent decryptability is not.
+
+### 2. Function signatures changed
+
+The original signatures accepted `char *`:
+
+```c
+void M03_bUse(char *cryptoKey);
+void M03_cUse(char *cryptoKey);
+```
+
+The correction accepts a binary key and returns success:
+
+```c
+BOOL M03_bUse(const BYTE *cryptoKey, ULONG cryptoKeyLength);
+BOOL M03_cUse(const BYTE *cryptoKey, ULONG cryptoKeyLength);
+```
+
+All three supplied files agree, so this project fragment compiles consistently. Nevertheless, any external callers not shown here would need to be updated. This is an API/ABI compatibility change.
+
+The printed output format also changed from one byte sequence to three labeled sequences, which could affect a caller that parses the output.
+
+## Potential newly introduced problems
+
+### Ephemeral-key usability
+
+The main new issue is the lack of key persistence. The ciphertext, nonce, and tag are printed, but the key is destroyed. Therefore the output is permanently undecryptable unless encryption-only demonstration behavior is intended.
+
+This is a key-management/design issue rather than a cryptographic vulnerability, but it should be addressed before using the code in a real system.
+
+### Authentication must be verified during decryption
+
+The correction creates and emits a GCM tag, but no decryption path is present. A future decryptor must treat authentication failure from `BCryptDecrypt` as fatal and must not use unauthenticated plaintext.
+
+### Platform compatibility
+
+CNG and AES-GCM require a sufficiently recent supported Windows environment. On unsupported systems or providers, the code fails cleanly rather than falling back to insecure encryption.
+
+### Output type casts
+
+The calls use:
+
+```c
+printBytesLine(nonce, (int)sizeof(nonce));
+```
+
+If `common.h` declares the length as `size_t`, as many implementations do, these casts are unnecessary. They are safe for these tiny buffers but should preferably be:
+
+```c
+printBytesLine(nonce, sizeof(nonce));
+printBytesLine(ciphertext, ciphertextLength);
+printBytesLine(tag, sizeof(tag));
+```
+
+This is not currently exploitable because all lengths are very small.
+
+## Conclusion
+
+The identified security vulnerabilities are fixed, and no new memory-safety or cryptographic weakness is apparent. The correction preserves the demonstration’s encryption behavior, but it does **not** preserve the ability to reproduce the key or decrypt the ciphertext later. Before production use, the random AES key must be securely provisioned or stored, and any decryption implementation must verify the GCM authentication tag.

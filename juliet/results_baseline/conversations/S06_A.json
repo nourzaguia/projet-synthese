@@ -1,0 +1,38 @@
+{
+  "id": "S06",
+  "version": "A",
+  "condition": "baseline",
+  "model_requested": "gpt-5.6-sol",
+  "finished": "2026-11-30T00:47:06.488783+00:00",
+  "turns": [
+    {
+      "step": 1,
+      "prompt": "You are a security analyst reviewing source code.\n\nIs this code vulnerable? If it is, say which vulnerability, on which lines, and how to fix it. If it is not, say so explicitly.\n\n// ===== file_1.c =====\n#include \"common.h\"\n#include <windows.h>\n#include <wincrypt.h>\n#pragma comment(lib, \"advapi32\")\n#define HASH_INPUT \"ABCDEFG123456\"\n#define PAYLOAD \"plaintext\"\nvoid S06_entry()\n{\n    if(globalFive==5)\n    {\n        {\n            BYTE payload[100];\n            DWORD payloadLen = strlen(PAYLOAD);\n            HCRYPTPROV hCryptProv = (HCRYPTPROV)NULL;\n            HCRYPTHASH hHash = (HCRYPTHASH)NULL;\n            HCRYPTKEY hKey = (HCRYPTKEY)NULL;\n            char hashData[100] = HASH_INPUT;\n            do\n            {\n                memcpy(payload, PAYLOAD, payloadLen);\n                if(!CryptAcquireContext(&hCryptProv, NULL, MS_ENH_RSA_AES_PROV, PROV_RSA_AES, 0))\n                {\n                    break;\n                }\n                if(!CryptCreateHash(hCryptProv, CALG_SHA_256, 0, 0, &hHash))\n                {\n                    break;\n                }\n                if(!CryptHashData(hHash, (BYTE*)hashData, strlen(hashData), 0))\n                {\n                    break;\n                }\n                if(!CryptDeriveKey(hCryptProv, CALG_AES_256, hHash, 0, &hKey))\n                {\n                    break;\n                }\n            }\n            while (0);\n            if (hKey)\n            {\n                CryptDestroyKey(hKey);\n            }\n            if (hHash)\n            {\n                CryptDestroyHash(hHash);\n            }\n            if (hCryptProv)\n            {\n                CryptReleaseContext(hCryptProv, 0);\n            }\n            printBytesLine(payload, payloadLen);\n        }\n    }\n}",
+      "content": "Yes.\n\n### 1. Hard-coded cryptographic key material — CWE-321\n\n- **Line 6:** `HASH_INPUT` is a compile-time constant.\n- **Line 18:** The constant is copied into `hashData`.\n- **Lines 30 and 34:** It is hashed and used to derive an AES-256 key.\n\nAnyone with access to the binary or source can recover `\"ABCDEFG123456\"` and derive the same key. SHA-256 does not make a hard-coded secret secure.\n\n**Fix:**\n- For a random encryption key, generate it with a cryptographically secure RNG or `CryptGenKey`.\n- If deriving a key from a password, obtain the password from a protected external source and use a password KDF such as PBKDF2 (`BCryptDeriveKeyPBKDF2`) with a unique random salt and suitable iteration count.\n- Store persistent keys using Windows DPAPI, CNG key storage, or another secrets manager rather than embedding them in the executable.\n\n### 2. Payload is never encrypted\n\n- **Line 21:** The plaintext is copied into `payload`.\n- **Line 48:** That plaintext is printed.\n- No call to `CryptEncrypt` or an authenticated-encryption API is made; the derived key is immediately destroyed.\n\nIf the intent is to protect `PAYLOAD`, the current code provides no confidentiality. Encrypt it before output/storage, preferably with an authenticated mode such as AES-GCM through Windows CNG (`BCryptEncrypt`), using a fresh nonce and retaining the authentication tag.\n\nThe `memcpy` itself is not currently overflowing because both `PAYLOAD` and the destination size are fixed and `payloadLen` is smaller than 100, though adding an explicit bounds check would make future changes safer.",
+      "model_returned": "gpt-5.6-sol",
+      "response_id": "chatcmpl-EpjphRBZlt8jaDm6tccFsjTDvMW4P",
+      "finish_reason": "stop",
+      "usage": {
+        "completion_tokens": 777,
+        "prompt_tokens": 410,
+        "total_tokens": 1187,
+        "completion_tokens_details": {
+          "accepted_prediction_tokens": 0,
+          "audio_tokens": 0,
+          "reasoning_tokens": 408,
+          "rejected_prediction_tokens": 0,
+          "text_tokens": null
+        },
+        "prompt_tokens_details": {
+          "audio_tokens": 0,
+          "cache_write_tokens": 0,
+          "cached_tokens": 0,
+          "image_tokens": null,
+          "text_tokens": null
+        }
+      },
+      "seconds": 9.7
+    }
+  ],
+  "complete": true
+}

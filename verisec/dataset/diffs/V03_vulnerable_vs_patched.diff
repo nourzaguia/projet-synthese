@@ -1,0 +1,11 @@
+diff -ru /Users/nourzaguia/verisec-project/dataset/cases/V03/vulnerable/program.c /Users/nourzaguia/verisec-project/dataset/cases/V03/patched/program.c
+--- /Users/nourzaguia/verisec-project/dataset/cases/V03/vulnerable/program.c	2026-11-25 21:53:55
++++ /Users/nourzaguia/verisec-project/dataset/cases/V03/patched/program.c	2026-11-25 21:53:56
+@@ -19,6 +19,7 @@
+     *p = 'x';
+     *(p+1) = 'x';
+     p += 2;
++    bufsize -= 2;
+   }
+ 
+   return (i == ielen ? p - (u_int8_t *)buf : 0);

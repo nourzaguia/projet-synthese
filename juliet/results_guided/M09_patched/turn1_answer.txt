@@ -1,0 +1,88 @@
+## Overall behavior
+
+This is a Windows console program that:
+
+1. Reads a user-supplied string from standard input.
+2. Treats that string as key material.
+3. Hashes it with SHA-256.
+4. Uses the hash to derive a 256-bit AES key through the legacy Windows CryptoAPI.
+5. Encrypts the fixed plaintext `"String to be encrypted"`.
+6. Prints the resulting ciphertext as bytes.
+
+### `file_1.c`
+
+`M09_entry()`:
+
+- Allocates a 100-byte, zero-initialized input buffer.
+- Reads at most 99 characters from `stdin` using `fgets`.
+- Removes what it assumes is the trailing newline.
+- Calls `M09_bUse(cryptoKey)` through a function pointer.
+
+The function pointer adds indirection but does not otherwise change behavior.
+
+### `file_2.c`
+
+`M09_bUse()`:
+
+- Acquires the Microsoft Enhanced RSA and AES cryptographic provider.
+  - It first opens the default key container.
+  - If that fails, it attempts to create one with `CRYPT_NEWKEYSET`.
+- Creates a SHA-256 hash object.
+- Hashes the supplied input string.
+- Calls `CryptDeriveKey` to derive an `CALG_AES_256` key.
+- Encrypts the fixed plaintext using `CryptEncrypt`.
+- Prints the ciphertext.
+- Destroys the key and hash objects and releases the provider context on success.
+
+The 22-byte plaintext will normally be padded to an AES block boundary, producing 32 bytes of ciphertext.
+
+## Security observations
+
+### Weak password-based key derivation
+
+The input is effectively used as a password, but it is processed with a single SHA-256 operation and no salt or work factor. This makes weak inputs susceptible to fast dictionary and brute-force attacks.
+
+Because the plaintext is fixed and known, an attacker can test candidate passwords by deriving a key, encrypting the known string, and comparing the result.
+
+A modern password KDF such as PBKDF2, scrypt, Argon2, or bcrypt should be used with:
+
+- A random salt
+- A suitable iteration or memory cost
+- Secure storage or transmission of the salt
+
+### Deterministic encryption and no authentication
+
+No IV or cipher mode is explicitly configured. CryptoAPI block ciphers generally default to CBC mode with an initially zero IV. Consequently, the same input key and plaintext will normally produce the same ciphertext.
+
+The encryption also provides no authentication. An attacker may be able to modify ciphertext without the program detecting it. A modern authenticated encryption mode such as AES-GCM should be preferred, using a fresh nonce for every encryption.
+
+### Input truncation bug
+
+The code always removes the final input character:
+
+```c
+cryptoKey[cryptoKeyLen-1] = '\0';
+```
+
+It does not verify that this character is actually `'\n'`. Therefore:
+
+- If the input fills the buffer without a newline, the final valid character is discarded.
+- If EOF occurs after a partial line without a newline, the final valid character is discarded.
+- Longer input remains unread in `stdin`.
+- Empty input is accepted and produces a predictable derived key.
+
+A safer pattern is to remove only an actual newline, for example with `strcspn`, and separately detect overlong input.
+
+### Sensitive data remains in memory
+
+The entered key, hash-derived key state, plaintext, and ciphertext buffers are not explicitly wiped before returning. CryptoAPI cleans up its internal key objects, but the caller’s `cryptoKey` buffer remains in process memory. Sensitive buffers should be cleared with a function the compiler will not optimize away, such as `SecureZeroMemory`.
+
+### Error handling and cleanup
+
+Most errors call `exit(1)` immediately. This skips explicit cleanup of cryptographic handles created before the failure, although Windows will reclaim process resources when the process exits. Structured cleanup would be preferable if this function were incorporated into a longer-running process.
+
+The provider acquisition may also create a persistent default key container as a side effect, even though this operation only needs ephemeral symmetric encryption.
+
+### Legacy API
+
+CryptoAPI (`CryptAcquireContext`, `CryptDeriveKey`, and related functions) is legacy Windows functionality. New Windows code should generally use Cryptography API: Next Generation (CNG), such as BCrypt, together with an appropriate password KDF and authenticated encryption mode.

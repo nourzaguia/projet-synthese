@@ -1,0 +1,23 @@
+Line numbers below are counted exactly as shown in each supplied file.
+
+| Severity | Location | Potential vulnerability | CWE |
+|---|---|---|---|
+| High | `file_2.c:28–41`, especially `33` and `38` | **Inadequate password-based key derivation.** The user input is hashed once with SHA-256 and passed to `CryptDeriveKey()`. There is no deliberately expensive password KDF, making dictionary and brute-force attacks fast if the input is a human-chosen password. | **CWE-916** — Use of Password Hash With Insufficient Computational Effort |
+| High | `file_2.c:28–41` | **No salt in key derivation.** Identical passwords derive identical keys. Precomputed attacks and comparison across ciphertexts are therefore possible. | **CWE-759** — Use of a One-Way Hash without a Salt |
+| High | `file_2.c:38–43` | **No random IV is configured.** CryptoAPI-derived block-cipher keys normally begin with a zero IV and CBC mode unless explicitly changed. Encrypting the same plaintext with the same key will consequently produce the same ciphertext. | **CWE-329** — Generation of Predictable IV with CBC Mode |
+| High/Medium | `file_2.c:43–48` | **No ciphertext authentication or integrity check.** `CryptEncrypt()` encrypts the data, but no MAC or authenticated-encryption mode is used. CBC ciphertext is malleable and modifications may not be detected by a corresponding decryptor. | **CWE-353** — Missing Support for Integrity Check |
+| Medium | `file_1.c:26–28` | **Incorrect newline handling.** The last character is removed unconditionally rather than only when it is `'\n'`. If `fgets()` fills the buffer without reading a newline, a genuine key character is discarded, causing a different key to be used than the user entered. | **CWE-20** — Improper Input Validation |
+| Medium | `file_1.c:14–30`; consumed at `file_2.c:33` | **Empty or trivially weak passphrases are accepted.** An input failure, empty input, or a line containing only a newline results in an empty derived-key input. There are no strength or length requirements. | **CWE-521** — Weak Password Requirements |
+| Low/Medium | `file_1.c:14`, `32–34`; `file_2.c:11`, `16–19`, `48–61` | **Sensitive values are not securely erased.** The passphrase remains in the stack buffer after use. Plaintext and key-related temporary data also remain in process memory until overwritten. Destroying `hKey` does not erase the original passphrase. | **CWE-226** — Sensitive Information in Resource Not Removed Before Reuse |
+| Low / configuration-dependent | `file_2.c:20–22` | **Potential provider-name/type mismatch.** `MS_ENHANCED_PROV` is normally associated with `PROV_RSA_FULL`, while `PROV_RSA_AES` is normally used with `MS_ENH_RSA_AES_PROV`. The supplied combination may fail on some systems, causing an availability or reliability problem. | Possibly **CWE-670** — Always-Incorrect Control Flow Implementation; primarily a configuration/correctness defect rather than a direct security vulnerability |
+| Low | `file_2.c:25`, `31`, `36`, `41`, `46` | **Abrupt error handling.** `exit(1)` terminates the entire process and bypasses cleanup of any previously acquired CryptoAPI objects. The OS reclaims process resources, so this is not normally an exploitable leak in this standalone form, but it is unsafe if adapted into a service or library. | Potentially **CWE-772** — Missing Release of Resource after Effective Lifetime |
+
+### Additional observations
+
+- There is **no obvious buffer overflow** in the shown code:
+  - `fgets()` is bounded by the 100-byte buffer.
+  - The fixed plaintext is much smaller than the 200-byte encryption buffer.
+  - `CryptEncrypt()` is given the correct buffer capacity.
+- There is **no hard-coded cryptographic key**: the key material comes from `stdin`. The hard-coded string is plaintext, not the key, so **CWE-321 does not apply**.
+- Passing the stack-buffer pointer through the structure is safe in this specific synchronous call because `M11_bUse()` finishes before `M11_entry()` returns. It would become a dangling-pointer issue only if the pointer were retained or used asynchronously.
+- Printing ciphertext at `file_2.c:48` is not inherently an information disclosure vulnerability. However, because the plaintext is known and encryption is deterministic, the printed ciphertext enables efficient offline testing of password guesses when combined with the weak derivation and fixed IV.

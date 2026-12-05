@@ -1,0 +1,37 @@
+diff -ru /Users/nourzaguia/verisec-project/dataset/cases/V14/vulnerable/program.c /Users/nourzaguia/verisec-project/dataset/cases/V14/patched/program.c
+--- /Users/nourzaguia/verisec-project/dataset/cases/V14/vulnerable/program.c	2026-11-25 21:54:16
++++ /Users/nourzaguia/verisec-project/dataset/cases/V14/patched/program.c	2026-11-25 21:54:16
+@@ -18,13 +18,32 @@
+   if (gecos[i] == '*')
+     i++;
+ 
++  l = 0;
++  p = i;
++  c = gecos[p];
++  while (c != EOS && c != ',' && c != ';' && c != '%')
++  {
++    if (c == '&')
++      l += strlen(login);
++    else
++      l++;
++    p++;
++    c = gecos[p];
++  }
++
++  if (l > BUF)
++    return 0;
++
+   c = gecos[i];
+   j = 0;
+   while (c != EOS && c != ',' && c != ';' && c != '%')
+   {
+     if (c == '&')
+     {
+-      (void) strcpy (buf + j, login);
++      (void) strncpy (buf + j, login, sizeof (buf) - j);
++      buf[sizeof(buf)-1] = EOS;
++      while (buf[j] != EOS)
++	j++;
+     }
+     else
+     {

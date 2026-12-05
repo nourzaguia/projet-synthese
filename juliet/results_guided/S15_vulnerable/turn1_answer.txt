@@ -1,0 +1,15 @@
+`S15_entry()` performs a simple conditional operation:
+
+1. Checks whether the global variable `globalFive` equals `5`.
+2. If true:
+   - Calls the C library function `rand()` to generate a pseudo-random integer.
+   - Stores it in `data`.
+   - Prints it using the project-specific `printIntLine()` function.
+3. If `globalFive` is not `5`, the function does nothing.
+
+Security notes:
+
+- `rand()` is **not cryptographically secure** and should not be used for passwords, keys, tokens, nonces, or other security-sensitive values.
+- Unless `srand()` was called elsewhere, `rand()` will typically produce the same sequence on each program run.
+- Although `<wincrypt.h>` is included and `advapi32.lib` is linked, no Windows cryptographic API is actually used in this function.
+- The additional nested braces only create a local scope for `data`; they do not otherwise affect behavior.

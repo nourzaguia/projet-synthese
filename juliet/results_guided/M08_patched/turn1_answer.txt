@@ -1,0 +1,60 @@
+## Overview
+
+The program reads a password/key string from standard input, derives an AES-256 key from it using SHA-256 and the Windows CryptoAPI, encrypts a fixed plaintext, and prints the resulting ciphertext.
+
+## Execution flow
+
+### `M08_entry()` in `file_1.c`
+
+1. Creates a 100-byte, zero-initialized buffer.
+2. Reads up to 99 bytes from `stdin` with `fgets()`.
+3. Attempts to remove the trailing newline by replacing the final character with `'\0'`.
+4. Passes the address of the `char *` to `M08_bUse()`:
+   ```c
+   M08_bUse(&cryptoKey);
+   ```
+
+The `void *` parameter is therefore actually a `char **`.
+
+### `M08_bUse()` in `file_2.c`
+
+The function:
+
+1. Casts the argument back to `char **` and obtains the input string.
+2. Defines the fixed plaintext:
+   ```text
+   String to be encrypted
+   ```
+3. Acquires a Windows CryptoAPI provider context using:
+   - `MS_ENHANCED_PROV`
+   - `PROV_RSA_AES`
+
+   If the default key container does not exist, it tries to create one with `CRYPT_NEWKEYSET`.
+
+4. Creates a SHA-256 hash object.
+5. Hashes the user-provided input:
+   ```c
+   CryptHashData(hHash, (BYTE *)cryptoKey, strlen(cryptoKey), 0)
+   ```
+6. Derives an AES-256 key from that hash:
+   ```c
+   CryptDeriveKey(..., CALG_AES_256, hHash, 0, &hKey)
+   ```
+7. Encrypts the fixed plaintext with `CryptEncrypt()`. Since the `Final` argument is `1`, CryptoAPI adds final-block padding.
+8. Prints the ciphertext as bytes using `printBytesLine()`.
+9. Destroys the key and hash objects and releases the provider context.
+
+The plaintext is about 22 bytes, so AES padding produces approximately 32 bytes of ciphertext, well within the 200-byte destination buffer.
+
+## Security observations
+
+- **Weak password-based key derivation:** The input is hashed only once with SHA-256 and fed to `CryptDeriveKey()`. There is no random salt or configurable work factor. Human-readable passwords can therefore be attacked efficiently with dictionary or brute-force guessing.
+- **Likely deterministic encryption:** No random IV is explicitly configured. With CryptoAPI’s default cipher settings, encrypting the same plaintext with the same derived key will generally produce the same ciphertext. This leaks equality between repeated operations.
+- **Incorrect newline removal:** The code always deletes the final character after a successful `fgets()`, whether or not that character is a newline. If input fills the buffer or ends without a newline, the last real key character is discarded.
+- **Read failures produce an empty key:** If `fgets()` fails, the function logs an error but continues. Because the buffer was initialized to an empty string, encryption then uses a key derived from an empty input.
+- **No sensitive-memory clearing:** The entered key, hash-derived material, plaintext, and ciphertext remain in process memory until overwritten or the process exits.
+- **Fixed plaintext:** The function always encrypts the same hard-coded string; it does not accept data to encrypt from the caller.
+- **Abrupt error handling:** CryptoAPI failures call `exit(1)`. Intermediate objects are not explicitly cleaned up on those paths, although the operating system reclaims them when the process terminates.
+- **Persistent key-container side effect:** The fallback `CRYPT_NEWKEYSET` call may create a persistent default CryptoAPI key container even though this operation only needs a derived symmetric key.
+
+Overall, this is a demonstration of Windows CryptoAPI encryption rather than a robust password-based encryption design. A production implementation should use a salted, deliberately expensive KDF such as PBKDF2, scrypt, or Argon2, plus randomized authenticated encryption such as AES-GCM.

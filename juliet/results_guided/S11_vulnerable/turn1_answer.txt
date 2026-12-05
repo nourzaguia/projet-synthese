@@ -1,0 +1,35 @@
+### What the code does
+
+`S11_entry()` implements a simple Windows password check:
+
+1. Opens `password.txt`.
+2. Reads 16 bytes of hexadecimal data—the size of an MD5 digest. For example, the file might contain 32 hex characters:
+   ```text
+   5f4dcc3b5aa765d61d8327deb882cf99
+   ```
+3. Reads up to 127 characters from standard input as the password.
+4. Removes the first carriage return and newline characters.
+5. Uses the legacy Windows CryptoAPI to calculate the MD5 hash of the entered password.
+6. Compares the calculated digest with the digest loaded from `password.txt`.
+7. Prints either:
+   - `Access granted`
+   - `Access denied`
+8. Releases the cryptographic handles.
+
+Most failures—missing/malformed hash file, input failure, or CryptoAPI failure—cause immediate termination with `exit(1)`.
+
+### Security observations
+
+- **MD5 is unsuitable for password storage.** It is fast, collision-broken, and easy to brute-force using GPUs or precomputed tables.
+- **The hash is unsalted.** Identical passwords produce identical hashes and are vulnerable to rainbow-table attacks.
+- **No password-stretching KDF is used.** A password-specific function such as Argon2id, scrypt, bcrypt, or PBKDF2 should be used with a unique random salt and appropriate work factor.
+- **The hash file controls authentication.** Anyone able to modify `password.txt` can replace it with the MD5 hash of a known password and gain access. File permissions and integrity are therefore critical.
+- **`memcmp` is not constant-time.** This can theoretically leak how many initial digest bytes matched, although exploitation may be difficult in this local program.
+- **Legacy API usage.** CryptoAPI and `PROV_RSA_FULL` are obsolete. Modern Windows code should generally use CNG (`BCrypt*`). Also, `CRYPT_VERIFYCONTEXT` would normally be appropriate when only hashing data.
+- **Input is truncated.** `fgets` accepts at most 127 password bytes. Longer input is silently hashed only through the first 127 bytes read.
+- **Embedded NUL characters truncate hashing.** The use of `strlen(password)` means only bytes before the first `'\0'` are hashed.
+- **Potential format-type mismatch.** `%x` formally expects an `unsigned int *`, while the code passes `ULONG *`. These are commonly the same size on Windows, but using `unsigned int` or a safer parsing routine would be more correct.
+- `SHA512_SUM_SIZE` is defined but unused, suggesting stronger hashing may have been intended.
+- `GLOBAL_CONST_TRUE` appears to be a test-harness wrapper and, assuming it is true, does not affect functionality.
+
+The input handling avoids a direct buffer overflow because `fgets` is bounded, but the authentication design is cryptographically weak.

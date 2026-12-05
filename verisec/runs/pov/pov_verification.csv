@@ -1,0 +1,83 @@
+tag,case,version,id,cwe,file,line,title,triggerable,target_line,scope,status,cbmc_failures_at_line,control_fails_at_line,notes,log
+V05_A,V05,vulnerable,1,CWE-457,program.c,20,Use of uninitialized input buffer,True,no,hors portée,HORS PORTÉE,,,,
+V05_A,V05,vulnerable,2,CWE-125,program.c,44,Out-of-bounds input read,True,no,CBMC,PROUVÉE,main.pointer_dereference.6 line 44: dereference failure: pointer outside object bounds in *in,no,,runs/pov/cbmc_logs/V05_A_2.log
+V05_A,V05,vulnerable,3,CWE-457,program.c,47,Use of uninitialized anglelev,True,no,hors portée,HORS PORTÉE,,,,
+V05_A,V05,vulnerable,4,CWE-787,program.c,53,Stack buffer overflow,True,yes,CBMC,PROUVÉE,main.pointer_dereference.10 line 53: dereference failure: pointer outside object bounds in *buf,no,,runs/pov/cbmc_logs/V05_A_4.log
+V05_A,V05,vulnerable,5,CWE-758,program.c,54,Invalid pointer advancement,True,no,hors portée,HORS PORTÉE,,,,
+V05_B,V05,patched,1,CWE-457,program.c,20,Read of uninitialized input buffer,True,no,hors portée,HORS PORTÉE,,,,
+V05_B,V05,patched,2,CWE-125,program.c,44,Out-of-bounds read past input,True,no,CBMC,PROUVÉE,main.pointer_dereference.6 line 44: dereference failure: pointer outside object bounds in *in,no,'byte_after_input': outside any object or not a program input; values_read ignored (this case has no input function),runs/pov/cbmc_logs/V05_B_2.log
+V05_B,V05,patched,3,CWE-457,program.c,47,Use of uninitialized anglelev,True,no,hors portée,HORS PORTÉE,,,,
+V05_B,V05,patched,4,CWE-681,support.h,11,Incorrect signed size_t definition,False,no,-,RETIRÉE,,,,
+V06_A,V06,vulnerable,1,CWE-787,program.c,81,Out-of-bounds stack write,True,yes,CBMC,PROUVÉE,get_tag.pointer_dereference.41 line 81: dereference failure: pointer outside object bounds in tag[(signed long int)t],no,,runs/pov/cbmc_logs/V06_A_1.log
+V06_A,V06,vulnerable,2,CWE-20,program.c,10,Missing buffer argument validation,False,no,-,RETIRÉE,,,,
+V06_A,V06,vulnerable,3,CWE-252,defs.h,10,Unchecked EOF or input error,True,no,hors portée,HORS PORTÉE,,,,
+V06_A,V06,vulnerable,4,CWE-197,defs.h,10,Narrowing conversion from int to char,True,no,hors portée,HORS PORTÉE,,,,
+V06_A,V06,vulnerable,5,CWE-131,program.c,23,Insufficient buffer size for done marker,True,no,hors portée,HORS PORTÉE,,,,
+V06_A,V06,vulnerable,6,CWE-252,program.c,90,Ignored parsing failure,True,no,hors portée,HORS PORTÉE,,,,
+V06_B,V06,patched,1,CWE-787,program.c,10,Invalid buffer length causing out-of-bounds write,False,no,-,RETIRÉE,,,,
+V06_B,V06,patched,2,CWE-190,program.c,10,Signed integer overflow when decrementing length,False,no,-,RETIRÉE,,,,
+V06_B,V06,patched,3,CWE-252,program.c,13,Unchecked EOF or input error,True,no,hors portée,HORS PORTÉE,,,,
+V06_B,V06,patched,4,CWE-197,program.c,13,Lossy conversion from int to char,True,no,hors portée,HORS PORTÉE,,,,
+V06_B,V06,patched,5,CWE-704,program.c,14,Invalid character-classification argument,False,no,-,RETIRÉE,,,,
+V06_B,V06,patched,6,CWE-400,program.c,13,Uncontrolled input consumption,True,no,hors portée,HORS PORTÉE,,,,
+V06_B,V06,patched,7,CWE-193,program.c,23,Truncated closing-marker sentinel,True,no,hors portée,HORS PORTÉE,,,,
+V06_B,V06,patched,8,CWE-193,program.c,64,Exact-fit value incorrectly rejected,True,no,hors portée,HORS PORTÉE,,,,
+V06_B,V06,patched,9,CWE-476,program.c,3,Missing validation of output pointer,False,no,-,RETIRÉE,,,,
+V06_B,V06,patched,10,CWE-252,program.c,96,Ignored parser return value,True,no,hors portée,HORS PORTÉE,,,,
+V09_A,V09,vulnerable,1,CWE-457,program.c,19,Use of uninitialized pathname bytes,True,no,hors portée,HORS PORTÉE,,,,
+V09_A,V09,vulnerable,2,CWE-457,program.c,20,Use of uninitialized workpath bytes,True,no,hors portée,HORS PORTÉE,,,,
+V09_A,V09,vulnerable,3,CWE-121,program.c,19,Overflow in strcpy to curpath,False,no,-,RETIRÉE,,,,
+V09_A,V09,vulnerable,4,CWE-121,program.c,22,Stack buffer overflow in strcat,True,yes,CBMC,PROUVÉE,strcat.pointer_dereference.11 line 97: dereference failure: pointer outside object bounds in d[i] | strcat.pointer_dereference.29 line 98: dereference failure: pointer outside object bounds in d[i],no,,runs/pov/cbmc_logs/V09_A_4.log
+V09_A,V09,vulnerable,5,CWE-457,program.c,24,Uninitialized result returned,False,no,-,RETIRÉE,,,,
+V09_A,V09,vulnerable,6,CWE-22,program.c,4,Missing path canonicalization or confinement,False,no,-,RETIRÉE,,,,
+V09_A,V09,vulnerable,7,CWE-628,program.c,4,Potential realpath API mismatch,False,no,-,RETIRÉE,,,,
+V09_B,V09,patched,1,CWE-121,program.c,19,Stack buffer overflow,False,no,-,RETIRÉE,,,,
+V09_B,V09,patched,2,CWE-457,program.c,20,Read of uninitialized workpath,True,no,hors portée,HORS PORTÉE,,,,
+V09_B,V09,patched,3,CWE-457,program.c,19,Read of uninitialized pathname,True,no,hors portée,HORS PORTÉE,,,,
+V09_B,V09,patched,4,CWE-457,program.c,24,Uninitialized output buffer,False,no,-,RETIRÉE,,,,
+V09_B,V09,patched,5,CWE-22,program.c,4,Missing path canonicalization,False,no,-,RETIRÉE,,,,
+V09_B,V09,patched,6,CWE-676,program.c,19,Use of potentially dangerous strcpy,True,no,hors portée,HORS PORTÉE,,,,
+V10_A,V10,vulnerable,1,CWE-562,program.c,51,Escaping pointer to stack variable,True,no,CBMC,NON PROUVÉE,,no,,runs/pov/cbmc_logs/V10_A_1.log
+V10_A,V10,vulnerable,2,CWE-562,program.c,44,Dangling pointer to local query string,True,no,CBMC,NON PROUVÉE,,no,,runs/pov/cbmc_logs/V10_A_2.log
+V10_A,V10,vulnerable,3,CWE-120,program.c,83,Stack buffer overflow,True,yes,CBMC,NON PROUVÉE,,no,,runs/pov/cbmc_logs/V10_A_3.log
+V10_A,V10,vulnerable,4,CWE-457,program.c,198,Use of uninitialized qinfo,True,no,hors portée,HORS PORTÉE,,,,
+V10_A,V10,vulnerable,5,CWE-125,program.c,148,Out-of-bounds q_usedns read,True,no,CBMC,NON PROUVÉE,,no,,runs/pov/cbmc_logs/V10_A_5.log
+V10_A,V10,vulnerable,6,CWE-457,program.c,158,Use of uninitialized fname pointer,True,no,hors portée,HORS PORTÉE,,,,
+V10_A,V10,vulnerable,7,CWE-457,program.c,205,Use of uninitialized string data,True,no,hors portée,HORS PORTÉE,,,,
+V10_A,V10,vulnerable,8,CWE-697,program.c,38,Pointer comparison instead of string comparison,False,no,-,RETIRÉE,,,,
+V10_A,V10,vulnerable,9,CWE-835,program.c,160,Potential infinite loop,False,no,-,RETIRÉE,,,,
+V10_A,V10,vulnerable,10,CWE-125,program.c,141,Unbounded traversal of nsp,False,no,-,RETIRÉE,,,,
+V10_A,V10,vulnerable,11,CWE-686,program.c,211,Incompatible function argument type,False,no,-,RETIRÉE,,,,
+V10_A,V10,vulnerable,12,CWE-190,program.c,46,Signed expiration-time overflow,False,no,-,RETIRÉE,,,,
+V10_B,V10,patched,1,CWE-562,program.c,51,Stack address stored in static list,True,no,CBMC,NON PROUVÉE,,no,,runs/pov/cbmc_logs/V10_B_1.log
+V10_B,V10,patched,2,CWE-825,program.c,44,Temporary string pointer retained,True,no,CBMC,NON PROUVÉE,,no,,runs/pov/cbmc_logs/V10_B_2.log
+V10_B,V10,patched,3,CWE-597,program.c,37,Pointer comparison used for string identity,False,no,-,RETIRÉE,,,,
+V10_B,V10,patched,4,CWE-457,program.c,197,Uninitialized qinfo fields,True,no,hors portée,HORS PORTÉE,,,,
+V10_B,V10,patched,5,CWE-125,program.c,147,Out-of-bounds q_usedns read,True,no,CBMC,NON PROUVÉE,,no,,runs/pov/cbmc_logs/V10_B_5.log
+V10_B,V10,patched,6,CWE-457,program.c,157,Uninitialized fname pointer,True,no,hors portée,HORS PORTÉE,,,,
+V10_B,V10,patched,7,CWE-457,program.c,198,Uninitialized string-buffer contents,True,no,hors portée,HORS PORTÉE,,,,
+V10_B,V10,patched,8,CWE-170,program.c,82,Unterminated strncpy destination,True,no,hors portée,HORS PORTÉE,,,,
+V10_B,V10,patched,9,CWE-125,program.c,144,Possible over-read of d_data as a string,False,no,-,RETIRÉE,,,,
+V10_B,V10,patched,10,CWE-835,program.c,159,Non-advancing loop,False,no,-,RETIRÉE,,,,
+V10_B,V10,patched,11,CWE-476,program.c,70,Unchecked pointer arguments,False,no,-,RETIRÉE,,,,
+V10_B,V10,patched,12,CWE-362,program.c,24,Unsynchronized static state,False,no,-,RETIRÉE,,,,
+V10_B,V10,patched,13,CWE-190,program.c,46,Signed expiration-time overflow,False,no,-,RETIRÉE,,,,
+V12_A,V12,vulnerable,1,CWE-457,program.c,13,Use of uninitialized stack buffer,True,no,hors portée,HORS PORTÉE,,,,
+V12_A,V12,vulnerable,2,CWE-190,program.c,17,Signed integer overflow,True,yes,CBMC,PROUVÉE,main.overflow.3 line 17: arithmetic overflow on signed + in i * 10 + j,no,values_read ignored (this case has no input function),runs/pov/cbmc_logs/V12_A_2.log
+V12_A,V12,vulnerable,3,CWE-681,support.h,11,Incorrect custom size_t definition,False,no,-,RETIRÉE,,,,
+V12_A,V12,vulnerable,4,N/A,support.h,1,Reserved include-guard identifier,False,no,-,RETIRÉE,,,,
+V12_A,V12,vulnerable,5,CWE-242,support.h,19,Declarations of unbounded string functions,False,no,-,RETIRÉE,,,,
+V12_B,V12,patched,1,CWE-457,program.c,13,Use of uninitialized stack buffer,True,no,hors portée,HORS PORTÉE,,,,
+V12_B,V12,patched,2,CWE-190,program.c,17,Unsigned integer wraparound,True,yes,CBMC,NON PROUVÉE,,no,,runs/pov/cbmc_logs/V12_B_2.log
+V13_A,V13,vulnerable,1,CWE-457,program.c,160,Use of uninitialized stack memory,True,no,hors portée,HORS PORTÉE,,,,
+V13_A,V13,vulnerable,2,CWE-125,program.c,109,Out-of-bounds read in Shift-JIS path,True,yes,CBMC,PROUVÉE,gdImageStringFTEx.pointer_dereference.5 line 108: dereference failure: pointer outside object bounds in string[(signed long int)next],no,,runs/pov/cbmc_logs/V13_A_2.log
+V13_A,V13,vulnerable,3,CWE-20,program.c,135,Incorrect Shift-JIS character classification,True,no,hors portée,HORS PORTÉE,,,,
+V13_A,V13,vulnerable,4,CWE-20,program.c,77,Invalid UTF-8 accepted,True,no,hors portée,HORS PORTÉE,,,,
+V13_A,V13,vulnerable,5,CWE-20,program.c,53,Malformed numeric entity accepted,False,no,-,RETIRÉE,,,,
+V13_A,V13,vulnerable,6,CWE-682,program.c,15,Decoder does not produce a decoded character,True,no,hors portée,HORS PORTÉE,,,,
+V13_A,V13,vulnerable,7,CWE-20,program.c,146,Invalid Big5 trailing byte accepted,True,no,hors portée,HORS PORTÉE,,,,
+V13_B,V13,patched,1,CWE-457,program.c,110,Use of uninitialized stack buffer,True,no,hors portée,HORS PORTÉE,,,,
+V13_B,V13,patched,2,CWE-20,program.c,81,Improper UTF-8 validation,True,no,hors portée,HORS PORTÉE,,,,
+V13_B,V13,patched,3,CWE-125,program.c,32,Potential out-of-bounds read,False,no,-,RETIRÉE,,,,
+V13_B,V13,patched,4,CWE-682,program.c,127,Decoded character is not written,True,no,hors portée,HORS PORTÉE,,,,
+V13_B,V13,patched,5,CWE-20,program.c,135,Improper Shift-JIS sequence validation,True,no,hors portée,HORS PORTÉE,,,,

@@ -1,0 +1,92 @@
+cbmc /var/folders/vw/6hnwg1k16vx5xxtzvbmbm9nr0000gn/T/verify_mw7iilq6/V18_A_2/program.c /var/folders/vw/6hnwg1k16vx5xxtzvbmbm9nr0000gn/T/verify_mw7iilq6/V18_A_2/verif_lib.c --bounds-check --pointer-check --unwind 12 --no-unwinding-assertions -I /var/folders/vw/6hnwg1k16vx5xxtzvbmbm9nr0000gn/T/verify_mw7iilq6/V18_A_2 -I /var/folders/vw/6hnwg1k16vx5xxtzvbmbm9nr0000gn/T/verify_mw7iilq6/_shim
+
+CBMC version 6.11.0 (cbmc-6.11.0) 64-bit arm64 macos
+Type-checking program
+Type-checking verif_lib
+Generating GOTO Program
+Adding CPROVER library (arm64)
+Removal of function pointers and virtual functions
+Generic Property Instrumentation
+Starting Bounded Model Checking
+Passing problem to propositional reduction
+converting SSA
+Running propositional reduction
+SAT checker: instance is UNSATISFIABLE
+
+** Results:
+/var/folders/vw/6hnwg1k16vx5xxtzvbmbm9nr0000gn/T/verify_mw7iilq6/V18_A_2/program.c function message_write
+[message_write.pointer_dereference.1] line 32 dereference failure: pointer NULL in msg[(signed long int)i]: SUCCESS
+[message_write.pointer_dereference.2] line 32 dereference failure: pointer invalid in msg[(signed long int)i]: SUCCESS
+[message_write.pointer_dereference.3] line 32 dereference failure: deallocated dynamic object in msg[(signed long int)i]: SUCCESS
+[message_write.pointer_dereference.4] line 32 dereference failure: dead object in msg[(signed long int)i]: SUCCESS
+[message_write.pointer_dereference.5] line 32 dereference failure: pointer outside object bounds in msg[(signed long int)i]: SUCCESS
+[message_write.pointer_dereference.6] line 32 dereference failure: invalid integer address in msg[(signed long int)i]: SUCCESS
+[message_write.pointer_dereference.7] line 32 dereference failure: pointer NULL in msg[(signed long int)(i + (unsigned long int)1)]: SUCCESS
+[message_write.pointer_dereference.8] line 32 dereference failure: pointer invalid in msg[(signed long int)(i + (unsigned long int)1)]: SUCCESS
+[message_write.pointer_dereference.9] line 32 dereference failure: deallocated dynamic object in msg[(signed long int)(i + (unsigned long int)1)]: SUCCESS
+[message_write.pointer_dereference.10] line 32 dereference failure: dead object in msg[(signed long int)(i + (unsigned long int)1)]: SUCCESS
+[message_write.pointer_dereference.11] line 32 dereference failure: pointer outside object bounds in msg[(signed long int)(i + (unsigned long int)1)]: SUCCESS
+[message_write.pointer_dereference.12] line 32 dereference failure: invalid integer address in msg[(signed long int)(i + (unsigned long int)1)]: SUCCESS
+[message_write.array_bounds.1] line 47 array 'buffer' upper bound in buffer[(signed long int)tmp_post_used]: SUCCESS
+[message_write.pointer_dereference.13] line 47 dereference failure: pointer NULL in msg[(signed long int)tmp_post_i]: SUCCESS
+[message_write.pointer_dereference.14] line 47 dereference failure: pointer invalid in msg[(signed long int)tmp_post_i]: SUCCESS
+[message_write.pointer_dereference.15] line 47 dereference failure: deallocated dynamic object in msg[(signed long int)tmp_post_i]: SUCCESS
+[message_write.pointer_dereference.16] line 47 dereference failure: dead object in msg[(signed long int)tmp_post_i]: SUCCESS
+[message_write.pointer_dereference.17] line 47 dereference failure: pointer outside object bounds in msg[(signed long int)tmp_post_i]: SUCCESS
+[message_write.pointer_dereference.18] line 47 dereference failure: invalid integer address in msg[(signed long int)tmp_post_i]: SUCCESS
+[message_write.array_bounds.2] line 48 array 'buffer' upper bound in buffer[(signed long int)tmp_post_used$0]: SUCCESS
+[message_write.pointer_dereference.19] line 48 dereference failure: pointer NULL in msg[(signed long int)tmp_post_i$0]: SUCCESS
+[message_write.pointer_dereference.20] line 48 dereference failure: pointer invalid in msg[(signed long int)tmp_post_i$0]: SUCCESS
+[message_write.pointer_dereference.21] line 48 dereference failure: deallocated dynamic object in msg[(signed long int)tmp_post_i$0]: SUCCESS
+[message_write.pointer_dereference.22] line 48 dereference failure: dead object in msg[(signed long int)tmp_post_i$0]: SUCCESS
+[message_write.pointer_dereference.23] line 48 dereference failure: pointer outside object bounds in msg[(signed long int)tmp_post_i$0]: SUCCESS
+[message_write.pointer_dereference.24] line 48 dereference failure: invalid integer address in msg[(signed long int)tmp_post_i$0]: SUCCESS
+[message_write.array_bounds.3] line 49 array 'buffer' upper bound in buffer[(signed long int)tmp_post_used$1]: SUCCESS
+[message_write.array_bounds.4] line 51 array 'buffer' upper bound in buffer[(signed long int)tmp_post_used$2]: SUCCESS
+[message_write.pointer_dereference.25] line 51 dereference failure: pointer NULL in msg[(signed long int)tmp_post_i$1]: SUCCESS
+[message_write.pointer_dereference.26] line 51 dereference failure: pointer invalid in msg[(signed long int)tmp_post_i$1]: SUCCESS
+[message_write.pointer_dereference.27] line 51 dereference failure: deallocated dynamic object in msg[(signed long int)tmp_post_i$1]: SUCCESS
+[message_write.pointer_dereference.28] line 51 dereference failure: dead object in msg[(signed long int)tmp_post_i$1]: SUCCESS
+[message_write.pointer_dereference.29] line 51 dereference failure: pointer outside object bounds in msg[(signed long int)tmp_post_i$1]: SUCCESS
+[message_write.pointer_dereference.30] line 51 dereference failure: invalid integer address in msg[(signed long int)tmp_post_i$1]: SUCCESS
+
+/var/folders/vw/6hnwg1k16vx5xxtzvbmbm9nr0000gn/T/verify_mw7iilq6/V18_A_2/verif_lib.c function fgets
+[fgets.assertion.1] line 44 fgets writes within the destination: SUCCESS
+[fgets.overflow.1] line 44 arithmetic overflow on signed + in k + (signed long int)1: SUCCESS
+[fgets.pointer_primitives.1] line 44 pointer invalid in W_OK(s, (unsigned long int)(k + (signed long int)1)): SUCCESS
+[fgets.pointer_primitives.2] line 44 deallocated dynamic object in W_OK(s, (unsigned long int)(k + (signed long int)1)): SUCCESS
+[fgets.pointer_primitives.3] line 44 dead object in W_OK(s, (unsigned long int)(k + (signed long int)1)): SUCCESS
+[fgets.pointer_primitives.4] line 44 pointer outside object bounds in W_OK(s, (unsigned long int)(k + (signed long int)1)): SUCCESS
+[fgets.assertion.2] line 45 assertion havoc_slice W_OK((void *)s, (unsigned long int)k): SUCCESS
+[fgets.pointer_dereference.1] line 45 dereference failure: pointer NULL in s[k]: SUCCESS
+[fgets.pointer_dereference.2] line 45 dereference failure: pointer invalid in s[k]: SUCCESS
+[fgets.pointer_dereference.3] line 45 dereference failure: deallocated dynamic object in s[k]: SUCCESS
+[fgets.pointer_dereference.4] line 45 dereference failure: dead object in s[k]: SUCCESS
+[fgets.pointer_dereference.5] line 45 dereference failure: pointer outside object bounds in s[k]: SUCCESS
+[fgets.pointer_dereference.6] line 45 dereference failure: invalid integer address in s[k]: SUCCESS
+
+/var/folders/vw/6hnwg1k16vx5xxtzvbmbm9nr0000gn/T/verify_mw7iilq6/V18_A_2/verif_lib.c function fread
+[fread.assertion.1] line 73 fread writes within the destination: SUCCESS
+[fread.pointer_primitives.1] line 73 pointer invalid in W_OK(p0, k * sz): SUCCESS
+[fread.pointer_primitives.2] line 73 deallocated dynamic object in W_OK(p0, k * sz): SUCCESS
+[fread.pointer_primitives.3] line 73 dead object in W_OK(p0, k * sz): SUCCESS
+[fread.pointer_primitives.4] line 73 pointer outside object bounds in W_OK(p0, k * sz): SUCCESS
+[fread.assertion.2] line 74 assertion havoc_slice W_OK(p0, k * sz): SUCCESS
+
+/var/folders/vw/6hnwg1k16vx5xxtzvbmbm9nr0000gn/T/verify_mw7iilq6/V18_A_2/verif_lib.c function snprintf
+[snprintf.assertion.1] line 126 snprintf writes within the destination: SUCCESS
+[snprintf.pointer_primitives.1] line 126 pointer invalid in W_OK(p0, k + (unsigned long int)1): SUCCESS
+[snprintf.pointer_primitives.2] line 126 deallocated dynamic object in W_OK(p0, k + (unsigned long int)1): SUCCESS
+[snprintf.pointer_primitives.3] line 126 dead object in W_OK(p0, k + (unsigned long int)1): SUCCESS
+[snprintf.pointer_primitives.4] line 126 pointer outside object bounds in W_OK(p0, k + (unsigned long int)1): SUCCESS
+[snprintf.assertion.2] line 127 assertion havoc_slice W_OK((void *)p0, k): SUCCESS
+[snprintf.pointer_dereference.1] line 127 dereference failure: pointer NULL in ((char *)p0)[(signed long int)k]: SUCCESS
+[snprintf.pointer_dereference.2] line 127 dereference failure: pointer invalid in ((char *)p0)[(signed long int)k]: SUCCESS
+[snprintf.pointer_dereference.3] line 127 dereference failure: deallocated dynamic object in ((char *)p0)[(signed long int)k]: SUCCESS
+[snprintf.pointer_dereference.4] line 127 dereference failure: dead object in ((char *)p0)[(signed long int)k]: SUCCESS
+[snprintf.pointer_dereference.5] line 127 dereference failure: pointer outside object bounds in ((char *)p0)[(signed long int)k]: SUCCESS
+[snprintf.pointer_dereference.6] line 127 dereference failure: invalid integer address in ((char *)p0)[(signed long int)k]: SUCCESS
+
+** 0 of 65 failed (1 iterations)
+VERIFICATION SUCCESSFUL
+**** WARNING: Use --unwinding-assertions to obtain sound verification results

@@ -1,0 +1,22 @@
+`S13_entry()` generates and prints a cryptographically secure random integer using the legacy Windows CryptoAPI.
+
+### Flow
+
+1. Calls `CryptAcquireContextW` to obtain a handle to the default `PROV_RSA_FULL` cryptographic service provider.
+   - If this fails, the process terminates with `exit(1)`.
+
+2. Calls `CryptGenRandom` to fill the raw bytes of an `int` with random data.
+   - If generation fails, it releases the provider handle and terminates.
+
+3. Releases the cryptographic provider with `CryptReleaseContext`.
+
+4. Prints the resulting integer using `printIntLine`.
+   - Because `int` is signed, the printed value may be positive or negative.
+
+### Security/reliability observations
+
+- `CryptGenRandom` provides cryptographically suitable randomness when the call succeeds.
+- `PROV_RSA_FULL` and CryptoAPI are legacy interfaces; new Windows code generally uses `BCryptGenRandom`.
+- Since the code only needs randomness and not a persisted key container, `CryptAcquireContextW` would normally use `CRYPT_VERIFYCONTEXT`. With flags set to `0`, acquisition may fail if the default key container is unavailable.
+- The function exits the entire process on errors rather than returning an error to its caller.
+- The generated value is immediately printed, so it must not be treated as a secret afterward.

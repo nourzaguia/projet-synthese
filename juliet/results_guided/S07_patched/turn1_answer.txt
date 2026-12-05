@@ -1,0 +1,44 @@
+### Summary
+
+`S07_entry()` prompts the user for a password, derives an AES-256 key from that password using SHA-256, attempts to decrypt data read from `encrypted.txt`, and prints the resulting plaintext.
+
+### Step-by-step behavior
+
+1. **Reads a password**
+   - Uses `fgets()` to read up to 99 characters.
+   - Attempts to remove the trailing newline by replacing the final character with `'\0'`.
+
+2. **Reads encrypted data**
+   - Opens `encrypted.txt` in binary mode.
+   - Requires `fread()` to return exactly 100 bytes; shorter files cause immediate termination.
+   - Replaces byte 99 with a null terminator.
+
+3. **Initializes Windows CryptoAPI**
+   - Acquires an RSA/AES cryptographic provider context.
+   - If the default key container does not exist, it attempts to create one.
+
+4. **Derives an encryption key**
+   - Creates a SHA-256 hash object.
+   - Hashes the supplied password.
+   - Uses `CryptDeriveKey()` to derive a 256-bit AES key.
+
+5. **Decrypts and prints**
+   - Calls `CryptDecrypt()` with `Final` set to true, allowing final-block padding processing.
+   - Null-terminates the decrypted data and prints it as a C string.
+
+6. **Cleans up**
+   - Destroys the key and hash, releases the provider context, and closes the file.
+
+### Important defects and security concerns
+
+- **Incorrect ciphertext length:** `toBeDecryptedLen` is initialized to 99, even though 100 bytes are read. AES ciphertext normally must be a multiple of the 16-byte block size. Since 99 is not, `CryptDecrypt()` will normally fail with invalid data. Byte 99 is also overwritten before decryption.
+- **Faulty newline removal:** The code always removes the final password character, even if it is not a newline. Additionally, `passwordLen` is not reduced, so the hash includes the newly inserted null byte. For typical input `"secret\n"`, it hashes `secret` plus `'\0'`, rather than just `secret`.
+- **Weak password-based derivation:** The password is used without a salt or configurable work factor. This permits efficient dictionary and brute-force attacks if an attacker obtains the ciphertext.
+- **No integrity/authentication:** Plain AES decryption does not detect deliberate ciphertext modification. An authenticated mode such as AES-GCM should be used.
+- **Likely deterministic encryption parameters:** Legacy CryptoAPI-derived AES keys generally use default parameters unless explicitly configured; no IV is loaded from the file or set here. This can result in a fixed/default IV and deterministic encryption.
+- **Deprecated API:** Windows CryptoAPI is legacy technology. Microsoft’s CNG APIs (`BCrypt*`) are preferable.
+- **Rigid file handling:** The encrypted file must be exactly—or at least—100 bytes, while only 99 bytes are passed for decryption. Extra file data is ignored.
+- **Resource cleanup on errors:** Most error paths call `exit(1)` without releasing resources already acquired.
+- **Text-only output:** Decrypted data is treated as a null-terminated string, so binary plaintext or plaintext containing embedded null bytes will be truncated when printed.
+
+As written, the function’s intended purpose is password-based AES decryption, but the 99-byte decryption length makes successful AES decryption unlikely.

@@ -1,0 +1,93 @@
+### Summary
+
+`S09_entry()` prompts for a password, derives an AES-256 key from its SHA-256 hash using Windows CryptoAPI, attempts to decrypt data read from `encrypted.txt`, and prints the resulting plaintext.
+
+### Processing flow
+
+1. Checks `GLOBAL_CONST_FIVE == 5`, which is presumably always true.
+2. Reads a password from standard input.
+3. Opens `encrypted.txt` in binary mode.
+4. Requires exactly 100 bytes to be read from the file.
+5. Acquires a Windows RSA/AES cryptographic provider context.
+6. Computes a SHA-256 hash of the password.
+7. Uses `CryptDeriveKey()` to derive an AES-256 key from that hash.
+8. Calls `CryptDecrypt()` with the derived key.
+9. NUL-terminates and prints the decrypted data.
+10. Releases the key, hash, provider context, and file.
+
+### Important defects and security concerns
+
+#### 1. The ciphertext length handling is broken
+
+```c
+char toBeDecrypted[100];
+DWORD toBeDecryptedLen = sizeof(toBeDecrypted)-1; // 99
+...
+fread(toBeDecrypted, ..., 100, pFile)
+...
+toBeDecrypted[99] = '\0';
+```
+
+The function reads 100 ciphertext bytes, overwrites the last byte with `'\0'`, and then tells `CryptDecrypt()` that only 99 bytes are present.
+
+AES ciphertext normally has to be a multiple of its 16-byte block size when final-block processing is requested. A length of 99 is not a multiple of 16, so this will generally cause decryption to fail. It also destroys one ciphertext byte before decryption.
+
+#### 2. Password newline handling is incorrect
+
+The password length is measured before the trailing newline is replaced:
+
+```c
+passwordLen = strlen(password);
+password[passwordLen-1] = '\0';
+...
+CryptHashData(..., password, passwordLen, ...);
+```
+
+For input `secret\n`, the buffer becomes `secret\0`, but `passwordLen` still includes the replaced newline position. The hash therefore includes the terminating NUL byte. This is likely unintended and makes the effective password representation nonstandard.
+
+Additionally, if the input does not end in a newline—for example, because it filled the buffer—the code removes the final actual password character.
+
+A correct pattern would check specifically for `'\n'` and then recompute or decrement the length.
+
+#### 3. Weak password-based key derivation
+
+The key is derived from a single SHA-256 hash with:
+
+- no random salt,
+- no configurable work factor,
+- no password-hardening algorithm.
+
+This makes dictionary and brute-force attacks comparatively inexpensive. A password-based KDF such as PBKDF2, scrypt, or Argon2id should be used with a random salt and suitable iteration/work parameters.
+
+#### 4. No authenticated encryption
+
+The code decrypts data without verifying a MAC or authentication tag. Depending on the cipher configuration used by CryptoAPI, modified ciphertext may not be reliably detected beyond padding errors.
+
+An authenticated mode such as AES-GCM should be preferred. Otherwise, encryption should be combined with a securely constructed MAC.
+
+#### 5. No explicit IV management
+
+The code does not load or configure an initialization vector. It therefore relies on the provider’s default behavior, typically resulting in a fixed/default IV for the derived key. Reusing a key and IV makes encryption deterministic and leaks relationships between plaintexts.
+
+#### 6. Password input is visible
+
+The password is read using `fgets()`, so it will normally be echoed to the console. This is undesirable for sensitive password entry.
+
+#### 7. Rigid and incorrect file format
+
+The encrypted file must contain at least exactly 100 readable bytes:
+
+```c
+if (fread(...) != 100)
+    exit(1);
+```
+
+Shorter ciphertext is rejected, longer ciphertext is ignored, and the final byte of the first 100 bytes is discarded. The code should determine the actual file size or use a defined file format containing the salt, IV/nonce, ciphertext, and authentication tag.
+
+#### 8. Limited error handling and cleanup
+
+Most failures call `exit(1)` immediately, so errors are not propagated to the caller. CryptoAPI error codes from `GetLastError()` are not reported, making diagnosis difficult. Sensitive buffers such as the password and plaintext are also not securely erased after use.
+
+### Practical result
+
+Although the apparent intent is password-based AES-256 decryption, the 99-byte decryption length means the function will normally print `"Error in decryption"` and terminate rather than successfully decrypt a valid AES ciphertext.

@@ -1,0 +1,660 @@
+cbmc /var/folders/vw/6hnwg1k16vx5xxtzvbmbm9nr0000gn/T/verify_mw7iilq6/V18_B_2/program.c /var/folders/vw/6hnwg1k16vx5xxtzvbmbm9nr0000gn/T/verify_mw7iilq6/V18_B_2/verif_lib.c --bounds-check --pointer-check --unwind 12 --no-unwinding-assertions -I /var/folders/vw/6hnwg1k16vx5xxtzvbmbm9nr0000gn/T/verify_mw7iilq6/V18_B_2 -I /var/folders/vw/6hnwg1k16vx5xxtzvbmbm9nr0000gn/T/verify_mw7iilq6/_shim
+
+CBMC version 6.11.0 (cbmc-6.11.0) 64-bit arm64 macos
+Type-checking program
+Type-checking verif_lib
+Generating GOTO Program
+Adding CPROVER library (arm64)
+Removal of function pointers and virtual functions
+Generic Property Instrumentation
+Starting Bounded Model Checking
+Passing problem to propositional reduction
+converting SSA
+Running propositional reduction
+SAT checker: instance is UNSATISFIABLE
+
+** Results:
+/var/folders/vw/6hnwg1k16vx5xxtzvbmbm9nr0000gn/T/verify_mw7iilq6/V18_B_2/program.c function message_write
+[message_write.pointer_dereference.1] line 25 dereference failure: pointer NULL in *written: SUCCESS
+[message_write.pointer_dereference.2] line 25 dereference failure: pointer invalid in *written: SUCCESS
+[message_write.pointer_dereference.3] line 25 dereference failure: deallocated dynamic object in *written: SUCCESS
+[message_write.pointer_dereference.4] line 25 dereference failure: dead object in *written: SUCCESS
+[message_write.pointer_dereference.5] line 25 dereference failure: pointer outside object bounds in *written: SUCCESS
+[message_write.pointer_dereference.6] line 25 dereference failure: invalid integer address in *written: SUCCESS
+[message_write.pointer_dereference.7] line 26 dereference failure: pointer NULL in output[(signed long int)0]: SUCCESS
+[message_write.pointer_dereference.8] line 26 dereference failure: pointer invalid in output[(signed long int)0]: SUCCESS
+[message_write.pointer_dereference.9] line 26 dereference failure: deallocated dynamic object in output[(signed long int)0]: SUCCESS
+[message_write.pointer_dereference.10] line 26 dereference failure: dead object in output[(signed long int)0]: SUCCESS
+[message_write.pointer_dereference.11] line 26 dereference failure: pointer outside object bounds in output[(signed long int)0]: SUCCESS
+[message_write.pointer_dereference.12] line 26 dereference failure: invalid integer address in output[(signed long int)0]: SUCCESS
+[message_write.pointer_dereference.13] line 34 dereference failure: pointer NULL in msg[(signed long int)i]: SUCCESS
+[message_write.pointer_dereference.14] line 34 dereference failure: pointer invalid in msg[(signed long int)i]: SUCCESS
+[message_write.pointer_dereference.15] line 34 dereference failure: deallocated dynamic object in msg[(signed long int)i]: SUCCESS
+[message_write.pointer_dereference.16] line 34 dereference failure: dead object in msg[(signed long int)i]: SUCCESS
+[message_write.pointer_dereference.17] line 34 dereference failure: pointer outside object bounds in msg[(signed long int)i]: SUCCESS
+[message_write.pointer_dereference.18] line 34 dereference failure: invalid integer address in msg[(signed long int)i]: SUCCESS
+[message_write.pointer_dereference.19] line 34 dereference failure: pointer NULL in msg[(signed long int)(i - (unsigned long int)1)]: SUCCESS
+[message_write.pointer_dereference.20] line 34 dereference failure: pointer invalid in msg[(signed long int)(i - (unsigned long int)1)]: SUCCESS
+[message_write.pointer_dereference.21] line 34 dereference failure: deallocated dynamic object in msg[(signed long int)(i - (unsigned long int)1)]: SUCCESS
+[message_write.pointer_dereference.22] line 34 dereference failure: dead object in msg[(signed long int)(i - (unsigned long int)1)]: SUCCESS
+[message_write.pointer_dereference.23] line 34 dereference failure: pointer outside object bounds in msg[(signed long int)(i - (unsigned long int)1)]: SUCCESS
+[message_write.pointer_dereference.24] line 34 dereference failure: invalid integer address in msg[(signed long int)(i - (unsigned long int)1)]: SUCCESS
+[message_write.pointer_dereference.25] line 43 dereference failure: pointer NULL in output[(signed long int)0]: SUCCESS
+[message_write.pointer_dereference.26] line 43 dereference failure: pointer invalid in output[(signed long int)0]: SUCCESS
+[message_write.pointer_dereference.27] line 43 dereference failure: deallocated dynamic object in output[(signed long int)0]: SUCCESS
+[message_write.pointer_dereference.28] line 43 dereference failure: dead object in output[(signed long int)0]: SUCCESS
+[message_write.pointer_dereference.29] line 43 dereference failure: pointer outside object bounds in output[(signed long int)0]: SUCCESS
+[message_write.pointer_dereference.30] line 43 dereference failure: invalid integer address in output[(signed long int)0]: SUCCESS
+[message_write.pointer_dereference.31] line 48 dereference failure: pointer NULL in output[(signed long int)tmp_post_j]: SUCCESS
+[message_write.pointer_dereference.32] line 48 dereference failure: pointer invalid in output[(signed long int)tmp_post_j]: SUCCESS
+[message_write.pointer_dereference.33] line 48 dereference failure: deallocated dynamic object in output[(signed long int)tmp_post_j]: SUCCESS
+[message_write.pointer_dereference.34] line 48 dereference failure: dead object in output[(signed long int)tmp_post_j]: SUCCESS
+[message_write.pointer_dereference.35] line 48 dereference failure: pointer outside object bounds in output[(signed long int)tmp_post_j]: SUCCESS
+[message_write.pointer_dereference.36] line 48 dereference failure: invalid integer address in output[(signed long int)tmp_post_j]: SUCCESS
+[message_write.pointer_dereference.37] line 51 dereference failure: pointer NULL in output[(signed long int)tmp_post_j$0]: SUCCESS
+[message_write.pointer_dereference.38] line 51 dereference failure: pointer invalid in output[(signed long int)tmp_post_j$0]: SUCCESS
+[message_write.pointer_dereference.39] line 51 dereference failure: deallocated dynamic object in output[(signed long int)tmp_post_j$0]: SUCCESS
+[message_write.pointer_dereference.40] line 51 dereference failure: dead object in output[(signed long int)tmp_post_j$0]: SUCCESS
+[message_write.pointer_dereference.41] line 51 dereference failure: pointer outside object bounds in output[(signed long int)tmp_post_j$0]: SUCCESS
+[message_write.pointer_dereference.42] line 51 dereference failure: invalid integer address in output[(signed long int)tmp_post_j$0]: SUCCESS
+[message_write.pointer_dereference.43] line 51 dereference failure: pointer NULL in msg[(signed long int)i]: SUCCESS
+[message_write.pointer_dereference.44] line 51 dereference failure: pointer invalid in msg[(signed long int)i]: SUCCESS
+[message_write.pointer_dereference.45] line 51 dereference failure: deallocated dynamic object in msg[(signed long int)i]: SUCCESS
+[message_write.pointer_dereference.46] line 51 dereference failure: dead object in msg[(signed long int)i]: SUCCESS
+[message_write.pointer_dereference.47] line 51 dereference failure: pointer outside object bounds in msg[(signed long int)i]: SUCCESS
+[message_write.pointer_dereference.48] line 51 dereference failure: invalid integer address in msg[(signed long int)i]: SUCCESS
+[message_write.pointer_dereference.49] line 54 dereference failure: pointer NULL in output[(signed long int)j]: SUCCESS
+[message_write.pointer_dereference.50] line 54 dereference failure: pointer invalid in output[(signed long int)j]: SUCCESS
+[message_write.pointer_dereference.51] line 54 dereference failure: deallocated dynamic object in output[(signed long int)j]: SUCCESS
+[message_write.pointer_dereference.52] line 54 dereference failure: dead object in output[(signed long int)j]: SUCCESS
+[message_write.pointer_dereference.53] line 54 dereference failure: pointer outside object bounds in output[(signed long int)j]: SUCCESS
+[message_write.pointer_dereference.54] line 54 dereference failure: invalid integer address in output[(signed long int)j]: SUCCESS
+[message_write.pointer_dereference.55] line 55 dereference failure: pointer NULL in *written: SUCCESS
+[message_write.pointer_dereference.56] line 55 dereference failure: pointer invalid in *written: SUCCESS
+[message_write.pointer_dereference.57] line 55 dereference failure: deallocated dynamic object in *written: SUCCESS
+[message_write.pointer_dereference.58] line 55 dereference failure: dead object in *written: SUCCESS
+[message_write.pointer_dereference.59] line 55 dereference failure: pointer outside object bounds in *written: SUCCESS
+[message_write.pointer_dereference.60] line 55 dereference failure: invalid integer address in *written: SUCCESS
+
+/var/folders/vw/6hnwg1k16vx5xxtzvbmbm9nr0000gn/T/verify_mw7iilq6/V18_B_2/verif_lib.c function fgets
+[fgets.assertion.1] line 48 fgets writes within the destination: SUCCESS
+[fgets.overflow.1] line 48 arithmetic overflow on signed + in k + (signed long int)1: SUCCESS
+[fgets.pointer_primitives.1] line 48 pointer invalid in W_OK(s, (unsigned long int)(k + (signed long int)1)): SUCCESS
+[fgets.pointer_primitives.2] line 48 deallocated dynamic object in W_OK(s, (unsigned long int)(k + (signed long int)1)): SUCCESS
+[fgets.pointer_primitives.3] line 48 dead object in W_OK(s, (unsigned long int)(k + (signed long int)1)): SUCCESS
+[fgets.pointer_primitives.4] line 48 pointer outside object bounds in W_OK(s, (unsigned long int)(k + (signed long int)1)): SUCCESS
+[fgets.assertion.2] line 49 assertion havoc_slice W_OK((void *)s, (unsigned long int)k): SUCCESS
+[fgets.pointer_dereference.1] line 49 dereference failure: pointer NULL in s[k]: SUCCESS
+[fgets.pointer_dereference.2] line 49 dereference failure: pointer invalid in s[k]: SUCCESS
+[fgets.pointer_dereference.3] line 49 dereference failure: deallocated dynamic object in s[k]: SUCCESS
+[fgets.pointer_dereference.4] line 49 dereference failure: dead object in s[k]: SUCCESS
+[fgets.pointer_dereference.5] line 49 dereference failure: pointer outside object bounds in s[k]: SUCCESS
+[fgets.pointer_dereference.6] line 49 dereference failure: invalid integer address in s[k]: SUCCESS
+
+/var/folders/vw/6hnwg1k16vx5xxtzvbmbm9nr0000gn/T/verify_mw7iilq6/V18_B_2/verif_lib.c function fread
+[fread.assertion.1] line 77 fread writes within the destination: SUCCESS
+[fread.pointer_primitives.1] line 77 pointer invalid in W_OK(p0, k * sz): SUCCESS
+[fread.pointer_primitives.2] line 77 deallocated dynamic object in W_OK(p0, k * sz): SUCCESS
+[fread.pointer_primitives.3] line 77 dead object in W_OK(p0, k * sz): SUCCESS
+[fread.pointer_primitives.4] line 77 pointer outside object bounds in W_OK(p0, k * sz): SUCCESS
+[fread.assertion.2] line 78 assertion havoc_slice W_OK(p0, k * sz): SUCCESS
+
+/var/folders/vw/6hnwg1k16vx5xxtzvbmbm9nr0000gn/T/verify_mw7iilq6/V18_B_2/verif_lib.c function istrchr
+[istrchr.overflow.1] line 103 arithmetic overflow on signed + in i + 1l: SUCCESS
+[istrchr.pointer_dereference.1] line 103 dereference failure: pointer NULL in s[i]: SUCCESS
+[istrchr.pointer_dereference.2] line 103 dereference failure: pointer invalid in s[i]: SUCCESS
+[istrchr.pointer_dereference.3] line 103 dereference failure: deallocated dynamic object in s[i]: SUCCESS
+[istrchr.pointer_dereference.4] line 103 dereference failure: dead object in s[i]: SUCCESS
+[istrchr.pointer_dereference.5] line 103 dereference failure: pointer outside object bounds in s[i]: SUCCESS
+[istrchr.pointer_dereference.6] line 103 dereference failure: invalid integer address in s[i]: SUCCESS
+
+/var/folders/vw/6hnwg1k16vx5xxtzvbmbm9nr0000gn/T/verify_mw7iilq6/V18_B_2/verif_lib.c function istrncmp
+[istrncmp.overflow.1] line 110 arithmetic overflow on signed - in n - (signed long int)1: SUCCESS
+[istrncmp.overflow.2] line 110 arithmetic overflow on signed + in start + (n - (signed long int)1): SUCCESS
+[istrncmp.overflow.4] line 111 arithmetic overflow on signed + in i + 1l: SUCCESS
+[istrncmp.pointer_dereference.1] line 111 dereference failure: pointer NULL in a[i]: SUCCESS
+[istrncmp.pointer_dereference.2] line 111 dereference failure: pointer invalid in a[i]: SUCCESS
+[istrncmp.pointer_dereference.3] line 111 dereference failure: deallocated dynamic object in a[i]: SUCCESS
+[istrncmp.pointer_dereference.4] line 111 dereference failure: dead object in a[i]: SUCCESS
+[istrncmp.pointer_dereference.5] line 111 dereference failure: pointer outside object bounds in a[i]: SUCCESS
+[istrncmp.pointer_dereference.6] line 111 dereference failure: invalid integer address in a[i]: SUCCESS
+[istrncmp.overflow.3] line 112 arithmetic overflow on signed - in (signed int)a[i] - (signed int)b[i]: SUCCESS
+[istrncmp.pointer_dereference.7] line 112 dereference failure: pointer NULL in a[i]: SUCCESS
+[istrncmp.pointer_dereference.8] line 112 dereference failure: pointer invalid in a[i]: SUCCESS
+[istrncmp.pointer_dereference.9] line 112 dereference failure: deallocated dynamic object in a[i]: SUCCESS
+[istrncmp.pointer_dereference.10] line 112 dereference failure: dead object in a[i]: SUCCESS
+[istrncmp.pointer_dereference.11] line 112 dereference failure: pointer outside object bounds in a[i]: SUCCESS
+[istrncmp.pointer_dereference.12] line 112 dereference failure: invalid integer address in a[i]: SUCCESS
+[istrncmp.pointer_dereference.13] line 112 dereference failure: pointer NULL in b[i]: SUCCESS
+[istrncmp.pointer_dereference.14] line 112 dereference failure: pointer invalid in b[i]: SUCCESS
+[istrncmp.pointer_dereference.15] line 112 dereference failure: deallocated dynamic object in b[i]: SUCCESS
+[istrncmp.pointer_dereference.16] line 112 dereference failure: dead object in b[i]: SUCCESS
+[istrncmp.pointer_dereference.17] line 112 dereference failure: pointer outside object bounds in b[i]: SUCCESS
+[istrncmp.pointer_dereference.18] line 112 dereference failure: invalid integer address in b[i]: SUCCESS
+[istrncmp.overflow.5] line 113 arithmetic overflow on signed - in (signed int)a[end] - (signed int)b[end]: SUCCESS
+[istrncmp.pointer_dereference.19] line 113 dereference failure: pointer NULL in a[end]: SUCCESS
+[istrncmp.pointer_dereference.20] line 113 dereference failure: pointer invalid in a[end]: SUCCESS
+[istrncmp.pointer_dereference.21] line 113 dereference failure: deallocated dynamic object in a[end]: SUCCESS
+[istrncmp.pointer_dereference.22] line 113 dereference failure: dead object in a[end]: SUCCESS
+[istrncmp.pointer_dereference.23] line 113 dereference failure: pointer outside object bounds in a[end]: SUCCESS
+[istrncmp.pointer_dereference.24] line 113 dereference failure: invalid integer address in a[end]: SUCCESS
+[istrncmp.pointer_dereference.25] line 113 dereference failure: pointer NULL in b[end]: SUCCESS
+[istrncmp.pointer_dereference.26] line 113 dereference failure: pointer invalid in b[end]: SUCCESS
+[istrncmp.pointer_dereference.27] line 113 dereference failure: deallocated dynamic object in b[end]: SUCCESS
+[istrncmp.pointer_dereference.28] line 113 dereference failure: dead object in b[end]: SUCCESS
+[istrncmp.pointer_dereference.29] line 113 dereference failure: pointer outside object bounds in b[end]: SUCCESS
+[istrncmp.pointer_dereference.30] line 113 dereference failure: invalid integer address in b[end]: SUCCESS
+
+/var/folders/vw/6hnwg1k16vx5xxtzvbmbm9nr0000gn/T/verify_mw7iilq6/V18_B_2/verif_lib.c function istrrand
+[istrrand.overflow.1] line 119 arithmetic overflow on signed + in i + 1l: SUCCESS
+[istrrand.pointer_dereference.1] line 119 dereference failure: pointer NULL in s[i]: SUCCESS
+[istrrand.pointer_dereference.2] line 119 dereference failure: pointer invalid in s[i]: SUCCESS
+[istrrand.pointer_dereference.3] line 119 dereference failure: deallocated dynamic object in s[i]: SUCCESS
+[istrrand.pointer_dereference.4] line 119 dereference failure: dead object in s[i]: SUCCESS
+[istrrand.pointer_dereference.5] line 119 dereference failure: pointer outside object bounds in s[i]: SUCCESS
+[istrrand.pointer_dereference.6] line 119 dereference failure: invalid integer address in s[i]: SUCCESS
+
+/var/folders/vw/6hnwg1k16vx5xxtzvbmbm9nr0000gn/T/verify_mw7iilq6/V18_B_2/verif_lib.c function istrrchr
+[istrrchr.overflow.1] line 126 arithmetic overflow on signed + in i + 1l: SUCCESS
+[istrrchr.pointer_dereference.1] line 126 dereference failure: pointer NULL in s[i]: SUCCESS
+[istrrchr.pointer_dereference.2] line 126 dereference failure: pointer invalid in s[i]: SUCCESS
+[istrrchr.pointer_dereference.3] line 126 dereference failure: deallocated dynamic object in s[i]: SUCCESS
+[istrrchr.pointer_dereference.4] line 126 dereference failure: dead object in s[i]: SUCCESS
+[istrrchr.pointer_dereference.5] line 126 dereference failure: pointer outside object bounds in s[i]: SUCCESS
+[istrrchr.pointer_dereference.6] line 126 dereference failure: invalid integer address in s[i]: SUCCESS
+
+/var/folders/vw/6hnwg1k16vx5xxtzvbmbm9nr0000gn/T/verify_mw7iilq6/V18_B_2/verif_lib.c function istrstr
+[istrstr.overflow.1] line 134 arithmetic overflow on signed + in len + 1l: SUCCESS
+[istrstr.pointer_dereference.1] line 134 dereference failure: pointer NULL in nd[len]: SUCCESS
+[istrstr.pointer_dereference.2] line 134 dereference failure: pointer invalid in nd[len]: SUCCESS
+[istrstr.pointer_dereference.3] line 134 dereference failure: deallocated dynamic object in nd[len]: SUCCESS
+[istrstr.pointer_dereference.4] line 134 dereference failure: dead object in nd[len]: SUCCESS
+[istrstr.pointer_dereference.5] line 134 dereference failure: pointer outside object bounds in nd[len]: SUCCESS
+[istrstr.pointer_dereference.6] line 134 dereference failure: invalid integer address in nd[len]: SUCCESS
+[istrstr.overflow.9] line 135 arithmetic overflow on signed + in i + 1l: SUCCESS
+[istrstr.pointer_dereference.7] line 135 dereference failure: pointer NULL in h[i]: SUCCESS
+[istrstr.pointer_dereference.8] line 135 dereference failure: pointer invalid in h[i]: SUCCESS
+[istrstr.pointer_dereference.9] line 135 dereference failure: deallocated dynamic object in h[i]: SUCCESS
+[istrstr.pointer_dereference.10] line 135 dereference failure: dead object in h[i]: SUCCESS
+[istrstr.pointer_dereference.11] line 135 dereference failure: pointer outside object bounds in h[i]: SUCCESS
+[istrstr.pointer_dereference.12] line 135 dereference failure: invalid integer address in h[i]: SUCCESS
+[istrstr.overflow.2] line 136 arithmetic overflow on signed - in len - (signed long int)1: SUCCESS
+[istrstr.overflow.3] line 136 arithmetic overflow on signed + in i + j: SUCCESS
+[istrstr.overflow.4] line 136 arithmetic overflow on signed + in j + 1l: SUCCESS
+[istrstr.pointer_dereference.13] line 136 dereference failure: pointer NULL in h[i + j]: SUCCESS
+[istrstr.pointer_dereference.14] line 136 dereference failure: pointer invalid in h[i + j]: SUCCESS
+[istrstr.pointer_dereference.15] line 136 dereference failure: deallocated dynamic object in h[i + j]: SUCCESS
+[istrstr.pointer_dereference.16] line 136 dereference failure: dead object in h[i + j]: SUCCESS
+[istrstr.pointer_dereference.17] line 136 dereference failure: pointer outside object bounds in h[i + j]: SUCCESS
+[istrstr.pointer_dereference.18] line 136 dereference failure: invalid integer address in h[i + j]: SUCCESS
+[istrstr.pointer_dereference.19] line 136 dereference failure: pointer NULL in nd[j]: SUCCESS
+[istrstr.pointer_dereference.20] line 136 dereference failure: pointer invalid in nd[j]: SUCCESS
+[istrstr.pointer_dereference.21] line 136 dereference failure: deallocated dynamic object in nd[j]: SUCCESS
+[istrstr.pointer_dereference.22] line 136 dereference failure: dead object in nd[j]: SUCCESS
+[istrstr.pointer_dereference.23] line 136 dereference failure: pointer outside object bounds in nd[j]: SUCCESS
+[istrstr.pointer_dereference.24] line 136 dereference failure: invalid integer address in nd[j]: SUCCESS
+[istrstr.overflow.5] line 137 arithmetic overflow on signed - in len - (signed long int)1: SUCCESS
+[istrstr.overflow.6] line 137 arithmetic overflow on signed + in i + len: SUCCESS
+[istrstr.overflow.7] line 137 arithmetic overflow on signed - in (i + len) - (signed long int)1: SUCCESS
+[istrstr.overflow.8] line 137 arithmetic overflow on signed - in len - (signed long int)1: SUCCESS
+[istrstr.pointer_dereference.25] line 137 dereference failure: pointer NULL in h[(i + len) - (signed long int)1]: SUCCESS
+[istrstr.pointer_dereference.26] line 137 dereference failure: pointer invalid in h[(i + len) - (signed long int)1]: SUCCESS
+[istrstr.pointer_dereference.27] line 137 dereference failure: deallocated dynamic object in h[(i + len) - (signed long int)1]: SUCCESS
+[istrstr.pointer_dereference.28] line 137 dereference failure: dead object in h[(i + len) - (signed long int)1]: SUCCESS
+[istrstr.pointer_dereference.29] line 137 dereference failure: pointer outside object bounds in h[(i + len) - (signed long int)1]: SUCCESS
+[istrstr.pointer_dereference.30] line 137 dereference failure: invalid integer address in h[(i + len) - (signed long int)1]: SUCCESS
+[istrstr.pointer_dereference.31] line 137 dereference failure: pointer NULL in nd[len - (signed long int)1]: SUCCESS
+[istrstr.pointer_dereference.32] line 137 dereference failure: pointer invalid in nd[len - (signed long int)1]: SUCCESS
+[istrstr.pointer_dereference.33] line 137 dereference failure: deallocated dynamic object in nd[len - (signed long int)1]: SUCCESS
+[istrstr.pointer_dereference.34] line 137 dereference failure: dead object in nd[len - (signed long int)1]: SUCCESS
+[istrstr.pointer_dereference.35] line 137 dereference failure: pointer outside object bounds in nd[len - (signed long int)1]: SUCCESS
+[istrstr.pointer_dereference.36] line 137 dereference failure: invalid integer address in nd[len - (signed long int)1]: SUCCESS
+
+/var/folders/vw/6hnwg1k16vx5xxtzvbmbm9nr0000gn/T/verify_mw7iilq6/V18_B_2/verif_lib.c function memchr
+[memchr.overflow.1] line 145 arithmetic overflow on signed - in n - (signed long int)1: SUCCESS
+[memchr.pointer_dereference.1] line 145 dereference failure: pointer NULL in s[n - (signed long int)1]: SUCCESS
+[memchr.pointer_dereference.2] line 145 dereference failure: pointer invalid in s[n - (signed long int)1]: SUCCESS
+[memchr.pointer_dereference.3] line 145 dereference failure: deallocated dynamic object in s[n - (signed long int)1]: SUCCESS
+[memchr.pointer_dereference.4] line 145 dereference failure: dead object in s[n - (signed long int)1]: SUCCESS
+[memchr.pointer_dereference.5] line 145 dereference failure: pointer outside object bounds in s[n - (signed long int)1]: SUCCESS
+[memchr.pointer_dereference.6] line 145 dereference failure: invalid integer address in s[n - (signed long int)1]: SUCCESS
+[memchr.overflow.2] line 146 arithmetic overflow on signed + in i + 1l: SUCCESS
+[memchr.pointer_dereference.7] line 146 dereference failure: pointer NULL in s[i]: SUCCESS
+[memchr.pointer_dereference.8] line 146 dereference failure: pointer invalid in s[i]: SUCCESS
+[memchr.pointer_dereference.9] line 146 dereference failure: deallocated dynamic object in s[i]: SUCCESS
+[memchr.pointer_dereference.10] line 146 dereference failure: dead object in s[i]: SUCCESS
+[memchr.pointer_dereference.11] line 146 dereference failure: pointer outside object bounds in s[i]: SUCCESS
+[memchr.pointer_dereference.12] line 146 dereference failure: invalid integer address in s[i]: SUCCESS
+
+/var/folders/vw/6hnwg1k16vx5xxtzvbmbm9nr0000gn/T/verify_mw7iilq6/V18_B_2/verif_lib.c function memcmp
+[memcmp.overflow.1] line 154 arithmetic overflow on signed - in n - (signed long int)1: SUCCESS
+[memcmp.pointer_dereference.1] line 154 dereference failure: pointer NULL in a[n - (signed long int)1]: SUCCESS
+[memcmp.pointer_dereference.2] line 154 dereference failure: pointer invalid in a[n - (signed long int)1]: SUCCESS
+[memcmp.pointer_dereference.3] line 154 dereference failure: deallocated dynamic object in a[n - (signed long int)1]: SUCCESS
+[memcmp.pointer_dereference.4] line 154 dereference failure: dead object in a[n - (signed long int)1]: SUCCESS
+[memcmp.pointer_dereference.5] line 154 dereference failure: pointer outside object bounds in a[n - (signed long int)1]: SUCCESS
+[memcmp.pointer_dereference.6] line 154 dereference failure: invalid integer address in a[n - (signed long int)1]: SUCCESS
+[memcmp.pointer_dereference.7] line 154 dereference failure: pointer NULL in b[n - (signed long int)1]: SUCCESS
+[memcmp.pointer_dereference.8] line 154 dereference failure: pointer invalid in b[n - (signed long int)1]: SUCCESS
+[memcmp.pointer_dereference.9] line 154 dereference failure: deallocated dynamic object in b[n - (signed long int)1]: SUCCESS
+[memcmp.pointer_dereference.10] line 154 dereference failure: dead object in b[n - (signed long int)1]: SUCCESS
+[memcmp.pointer_dereference.11] line 154 dereference failure: pointer outside object bounds in b[n - (signed long int)1]: SUCCESS
+[memcmp.pointer_dereference.12] line 154 dereference failure: invalid integer address in b[n - (signed long int)1]: SUCCESS
+[memcmp.overflow.2] line 155 arithmetic overflow on signed - in (signed int)a[i] - (signed int)b[i]: SUCCESS
+[memcmp.overflow.3] line 155 arithmetic overflow on signed + in i + 1l: SUCCESS
+[memcmp.pointer_dereference.13] line 155 dereference failure: pointer NULL in a[i]: SUCCESS
+[memcmp.pointer_dereference.14] line 155 dereference failure: pointer invalid in a[i]: SUCCESS
+[memcmp.pointer_dereference.15] line 155 dereference failure: deallocated dynamic object in a[i]: SUCCESS
+[memcmp.pointer_dereference.16] line 155 dereference failure: dead object in a[i]: SUCCESS
+[memcmp.pointer_dereference.17] line 155 dereference failure: pointer outside object bounds in a[i]: SUCCESS
+[memcmp.pointer_dereference.18] line 155 dereference failure: invalid integer address in a[i]: SUCCESS
+[memcmp.pointer_dereference.19] line 155 dereference failure: pointer NULL in b[i]: SUCCESS
+[memcmp.pointer_dereference.20] line 155 dereference failure: pointer invalid in b[i]: SUCCESS
+[memcmp.pointer_dereference.21] line 155 dereference failure: deallocated dynamic object in b[i]: SUCCESS
+[memcmp.pointer_dereference.22] line 155 dereference failure: dead object in b[i]: SUCCESS
+[memcmp.pointer_dereference.23] line 155 dereference failure: pointer outside object bounds in b[i]: SUCCESS
+[memcmp.pointer_dereference.24] line 155 dereference failure: invalid integer address in b[i]: SUCCESS
+
+/var/folders/vw/6hnwg1k16vx5xxtzvbmbm9nr0000gn/T/verify_mw7iilq6/V18_B_2/verif_lib.c function memcpy
+[memcpy.overflow.1] line 163 arithmetic overflow on signed - in n - (signed long int)1: SUCCESS
+[memcpy.overflow.2] line 163 arithmetic overflow on signed - in i - 1l: SUCCESS
+[memcpy.pointer_dereference.1] line 163 dereference failure: pointer NULL in d[i]: SUCCESS
+[memcpy.pointer_dereference.2] line 163 dereference failure: pointer invalid in d[i]: SUCCESS
+[memcpy.pointer_dereference.3] line 163 dereference failure: deallocated dynamic object in d[i]: SUCCESS
+[memcpy.pointer_dereference.4] line 163 dereference failure: dead object in d[i]: SUCCESS
+[memcpy.pointer_dereference.5] line 163 dereference failure: pointer outside object bounds in d[i]: SUCCESS
+[memcpy.pointer_dereference.6] line 163 dereference failure: invalid integer address in d[i]: SUCCESS
+[memcpy.pointer_dereference.7] line 163 dereference failure: pointer NULL in s[i]: SUCCESS
+[memcpy.pointer_dereference.8] line 163 dereference failure: pointer invalid in s[i]: SUCCESS
+[memcpy.pointer_dereference.9] line 163 dereference failure: deallocated dynamic object in s[i]: SUCCESS
+[memcpy.pointer_dereference.10] line 163 dereference failure: dead object in s[i]: SUCCESS
+[memcpy.pointer_dereference.11] line 163 dereference failure: pointer outside object bounds in s[i]: SUCCESS
+[memcpy.pointer_dereference.12] line 163 dereference failure: invalid integer address in s[i]: SUCCESS
+
+/var/folders/vw/6hnwg1k16vx5xxtzvbmbm9nr0000gn/T/verify_mw7iilq6/V18_B_2/verif_lib.c function memmove
+[memmove.overflow.1] line 171 arithmetic overflow on signed - in n - (signed long int)1: SUCCESS
+[memmove.pointer_dereference.1] line 171 dereference failure: pointer NULL in d[n - (signed long int)1]: SUCCESS
+[memmove.pointer_dereference.2] line 171 dereference failure: pointer invalid in d[n - (signed long int)1]: SUCCESS
+[memmove.pointer_dereference.3] line 171 dereference failure: deallocated dynamic object in d[n - (signed long int)1]: SUCCESS
+[memmove.pointer_dereference.4] line 171 dereference failure: dead object in d[n - (signed long int)1]: SUCCESS
+[memmove.pointer_dereference.5] line 171 dereference failure: pointer outside object bounds in d[n - (signed long int)1]: SUCCESS
+[memmove.pointer_dereference.6] line 171 dereference failure: invalid integer address in d[n - (signed long int)1]: SUCCESS
+[memmove.pointer_dereference.7] line 171 dereference failure: pointer NULL in s[n - (signed long int)1]: SUCCESS
+[memmove.pointer_dereference.8] line 171 dereference failure: pointer invalid in s[n - (signed long int)1]: SUCCESS
+[memmove.pointer_dereference.9] line 171 dereference failure: deallocated dynamic object in s[n - (signed long int)1]: SUCCESS
+[memmove.pointer_dereference.10] line 171 dereference failure: dead object in s[n - (signed long int)1]: SUCCESS
+[memmove.pointer_dereference.11] line 171 dereference failure: pointer outside object bounds in s[n - (signed long int)1]: SUCCESS
+[memmove.pointer_dereference.12] line 171 dereference failure: invalid integer address in s[n - (signed long int)1]: SUCCESS
+[memmove.overflow.2] line 172 arithmetic overflow on signed + in i + 1l: SUCCESS
+[memmove.pointer.1] line 172 same object violation in d < s: SUCCESS
+[memmove.pointer_arithmetic.1] line 172 pointer relation: pointer NULL in d: SUCCESS
+[memmove.pointer_arithmetic.2] line 172 pointer relation: pointer invalid in d: SUCCESS
+[memmove.pointer_arithmetic.3] line 172 pointer relation: deallocated dynamic object in d: SUCCESS
+[memmove.pointer_arithmetic.4] line 172 pointer relation: dead object in d: SUCCESS
+[memmove.pointer_arithmetic.5] line 172 pointer relation: pointer outside object bounds in d: SUCCESS
+[memmove.pointer_arithmetic.6] line 172 pointer relation: invalid integer address in d: SUCCESS
+[memmove.pointer_arithmetic.7] line 172 pointer relation: pointer NULL in s: SUCCESS
+[memmove.pointer_arithmetic.8] line 172 pointer relation: pointer invalid in s: SUCCESS
+[memmove.pointer_arithmetic.9] line 172 pointer relation: deallocated dynamic object in s: SUCCESS
+[memmove.pointer_arithmetic.10] line 172 pointer relation: dead object in s: SUCCESS
+[memmove.pointer_arithmetic.11] line 172 pointer relation: pointer outside object bounds in s: SUCCESS
+[memmove.pointer_arithmetic.12] line 172 pointer relation: invalid integer address in s: SUCCESS
+[memmove.pointer_dereference.13] line 172 dereference failure: pointer NULL in d[i]: SUCCESS
+[memmove.pointer_dereference.14] line 172 dereference failure: pointer invalid in d[i]: SUCCESS
+[memmove.pointer_dereference.15] line 172 dereference failure: deallocated dynamic object in d[i]: SUCCESS
+[memmove.pointer_dereference.16] line 172 dereference failure: dead object in d[i]: SUCCESS
+[memmove.pointer_dereference.17] line 172 dereference failure: pointer outside object bounds in d[i]: SUCCESS
+[memmove.pointer_dereference.18] line 172 dereference failure: invalid integer address in d[i]: SUCCESS
+[memmove.pointer_dereference.19] line 172 dereference failure: pointer NULL in s[i]: SUCCESS
+[memmove.pointer_dereference.20] line 172 dereference failure: pointer invalid in s[i]: SUCCESS
+[memmove.pointer_dereference.21] line 172 dereference failure: deallocated dynamic object in s[i]: SUCCESS
+[memmove.pointer_dereference.22] line 172 dereference failure: dead object in s[i]: SUCCESS
+[memmove.pointer_dereference.23] line 172 dereference failure: pointer outside object bounds in s[i]: SUCCESS
+[memmove.pointer_dereference.24] line 172 dereference failure: invalid integer address in s[i]: SUCCESS
+[memmove.overflow.3] line 173 arithmetic overflow on signed - in n - (signed long int)1: SUCCESS
+[memmove.overflow.4] line 173 arithmetic overflow on signed - in i - 1l: SUCCESS
+[memmove.pointer_dereference.25] line 173 dereference failure: pointer NULL in d[i]: SUCCESS
+[memmove.pointer_dereference.26] line 173 dereference failure: pointer invalid in d[i]: SUCCESS
+[memmove.pointer_dereference.27] line 173 dereference failure: deallocated dynamic object in d[i]: SUCCESS
+[memmove.pointer_dereference.28] line 173 dereference failure: dead object in d[i]: SUCCESS
+[memmove.pointer_dereference.29] line 173 dereference failure: pointer outside object bounds in d[i]: SUCCESS
+[memmove.pointer_dereference.30] line 173 dereference failure: invalid integer address in d[i]: SUCCESS
+[memmove.pointer_dereference.31] line 173 dereference failure: pointer NULL in s[i]: SUCCESS
+[memmove.pointer_dereference.32] line 173 dereference failure: pointer invalid in s[i]: SUCCESS
+[memmove.pointer_dereference.33] line 173 dereference failure: deallocated dynamic object in s[i]: SUCCESS
+[memmove.pointer_dereference.34] line 173 dereference failure: dead object in s[i]: SUCCESS
+[memmove.pointer_dereference.35] line 173 dereference failure: pointer outside object bounds in s[i]: SUCCESS
+[memmove.pointer_dereference.36] line 173 dereference failure: invalid integer address in s[i]: SUCCESS
+
+/var/folders/vw/6hnwg1k16vx5xxtzvbmbm9nr0000gn/T/verify_mw7iilq6/V18_B_2/verif_lib.c function memset
+[memset.overflow.1] line 180 arithmetic overflow on signed - in n - (signed long int)1: SUCCESS
+[memset.overflow.2] line 180 arithmetic overflow on signed - in i - 1l: SUCCESS
+[memset.pointer_dereference.1] line 180 dereference failure: pointer NULL in d[i]: SUCCESS
+[memset.pointer_dereference.2] line 180 dereference failure: pointer invalid in d[i]: SUCCESS
+[memset.pointer_dereference.3] line 180 dereference failure: deallocated dynamic object in d[i]: SUCCESS
+[memset.pointer_dereference.4] line 180 dereference failure: dead object in d[i]: SUCCESS
+[memset.pointer_dereference.5] line 180 dereference failure: pointer outside object bounds in d[i]: SUCCESS
+[memset.pointer_dereference.6] line 180 dereference failure: invalid integer address in d[i]: SUCCESS
+
+/var/folders/vw/6hnwg1k16vx5xxtzvbmbm9nr0000gn/T/verify_mw7iilq6/V18_B_2/verif_lib.c function snprintf
+[snprintf.assertion.1] line 214 snprintf writes within the destination: SUCCESS
+[snprintf.pointer_primitives.1] line 214 pointer invalid in W_OK(p0, k + (unsigned long int)1): SUCCESS
+[snprintf.pointer_primitives.2] line 214 deallocated dynamic object in W_OK(p0, k + (unsigned long int)1): SUCCESS
+[snprintf.pointer_primitives.3] line 214 dead object in W_OK(p0, k + (unsigned long int)1): SUCCESS
+[snprintf.pointer_primitives.4] line 214 pointer outside object bounds in W_OK(p0, k + (unsigned long int)1): SUCCESS
+[snprintf.assertion.2] line 215 assertion havoc_slice W_OK((void *)p0, k): SUCCESS
+[snprintf.pointer_dereference.1] line 215 dereference failure: pointer NULL in ((char *)p0)[(signed long int)k]: SUCCESS
+[snprintf.pointer_dereference.2] line 215 dereference failure: pointer invalid in ((char *)p0)[(signed long int)k]: SUCCESS
+[snprintf.pointer_dereference.3] line 215 dereference failure: deallocated dynamic object in ((char *)p0)[(signed long int)k]: SUCCESS
+[snprintf.pointer_dereference.4] line 215 dereference failure: dead object in ((char *)p0)[(signed long int)k]: SUCCESS
+[snprintf.pointer_dereference.5] line 215 dereference failure: pointer outside object bounds in ((char *)p0)[(signed long int)k]: SUCCESS
+[snprintf.pointer_dereference.6] line 215 dereference failure: invalid integer address in ((char *)p0)[(signed long int)k]: SUCCESS
+
+/var/folders/vw/6hnwg1k16vx5xxtzvbmbm9nr0000gn/T/verify_mw7iilq6/V18_B_2/verif_lib.c function strcat
+[strcat.overflow.1] line 222 arithmetic overflow on signed + in i + 1l: SUCCESS
+[strcat.pointer_dereference.1] line 222 dereference failure: pointer NULL in d[i]: SUCCESS
+[strcat.pointer_dereference.2] line 222 dereference failure: pointer invalid in d[i]: SUCCESS
+[strcat.pointer_dereference.3] line 222 dereference failure: deallocated dynamic object in d[i]: SUCCESS
+[strcat.pointer_dereference.4] line 222 dereference failure: dead object in d[i]: SUCCESS
+[strcat.pointer_dereference.5] line 222 dereference failure: pointer outside object bounds in d[i]: SUCCESS
+[strcat.pointer_dereference.6] line 222 dereference failure: invalid integer address in d[i]: SUCCESS
+[strcat.overflow.2] line 223 arithmetic overflow on signed + in i + 1l: SUCCESS
+[strcat.overflow.3] line 223 arithmetic overflow on signed + in j + 1l: SUCCESS
+[strcat.pointer_dereference.7] line 223 dereference failure: pointer NULL in d[i]: SUCCESS
+[strcat.pointer_dereference.8] line 223 dereference failure: pointer invalid in d[i]: SUCCESS
+[strcat.pointer_dereference.9] line 223 dereference failure: deallocated dynamic object in d[i]: SUCCESS
+[strcat.pointer_dereference.10] line 223 dereference failure: dead object in d[i]: SUCCESS
+[strcat.pointer_dereference.11] line 223 dereference failure: pointer outside object bounds in d[i]: SUCCESS
+[strcat.pointer_dereference.12] line 223 dereference failure: invalid integer address in d[i]: SUCCESS
+[strcat.pointer_dereference.13] line 223 dereference failure: pointer NULL in s[j]: SUCCESS
+[strcat.pointer_dereference.14] line 223 dereference failure: pointer invalid in s[j]: SUCCESS
+[strcat.pointer_dereference.15] line 223 dereference failure: deallocated dynamic object in s[j]: SUCCESS
+[strcat.pointer_dereference.16] line 223 dereference failure: dead object in s[j]: SUCCESS
+[strcat.pointer_dereference.17] line 223 dereference failure: pointer outside object bounds in s[j]: SUCCESS
+[strcat.pointer_dereference.18] line 223 dereference failure: invalid integer address in s[j]: SUCCESS
+[strcat.pointer_dereference.19] line 223 dereference failure: pointer NULL in s[j]: SUCCESS
+[strcat.pointer_dereference.20] line 223 dereference failure: pointer invalid in s[j]: SUCCESS
+[strcat.pointer_dereference.21] line 223 dereference failure: deallocated dynamic object in s[j]: SUCCESS
+[strcat.pointer_dereference.22] line 223 dereference failure: dead object in s[j]: SUCCESS
+[strcat.pointer_dereference.23] line 223 dereference failure: pointer outside object bounds in s[j]: SUCCESS
+[strcat.pointer_dereference.24] line 223 dereference failure: invalid integer address in s[j]: SUCCESS
+[strcat.pointer_dereference.25] line 224 dereference failure: pointer NULL in d[i]: SUCCESS
+[strcat.pointer_dereference.26] line 224 dereference failure: pointer invalid in d[i]: SUCCESS
+[strcat.pointer_dereference.27] line 224 dereference failure: deallocated dynamic object in d[i]: SUCCESS
+[strcat.pointer_dereference.28] line 224 dereference failure: dead object in d[i]: SUCCESS
+[strcat.pointer_dereference.29] line 224 dereference failure: pointer outside object bounds in d[i]: SUCCESS
+[strcat.pointer_dereference.30] line 224 dereference failure: invalid integer address in d[i]: SUCCESS
+
+/var/folders/vw/6hnwg1k16vx5xxtzvbmbm9nr0000gn/T/verify_mw7iilq6/V18_B_2/verif_lib.c function strchr
+[strchr.overflow.1] line 231 arithmetic overflow on signed + in i + 1l: SUCCESS
+[strchr.pointer_dereference.1] line 231 dereference failure: pointer NULL in s[i]: SUCCESS
+[strchr.pointer_dereference.2] line 231 dereference failure: pointer invalid in s[i]: SUCCESS
+[strchr.pointer_dereference.3] line 231 dereference failure: deallocated dynamic object in s[i]: SUCCESS
+[strchr.pointer_dereference.4] line 231 dereference failure: dead object in s[i]: SUCCESS
+[strchr.pointer_dereference.5] line 231 dereference failure: pointer outside object bounds in s[i]: SUCCESS
+[strchr.pointer_dereference.6] line 231 dereference failure: invalid integer address in s[i]: SUCCESS
+
+/var/folders/vw/6hnwg1k16vx5xxtzvbmbm9nr0000gn/T/verify_mw7iilq6/V18_B_2/verif_lib.c function strcmp
+[strcmp.overflow.1] line 238 arithmetic overflow on signed + in i + 1l: SUCCESS
+[strcmp.pointer_dereference.1] line 238 dereference failure: pointer NULL in a[i]: SUCCESS
+[strcmp.pointer_dereference.2] line 238 dereference failure: pointer invalid in a[i]: SUCCESS
+[strcmp.pointer_dereference.3] line 238 dereference failure: deallocated dynamic object in a[i]: SUCCESS
+[strcmp.pointer_dereference.4] line 238 dereference failure: dead object in a[i]: SUCCESS
+[strcmp.pointer_dereference.5] line 238 dereference failure: pointer outside object bounds in a[i]: SUCCESS
+[strcmp.pointer_dereference.6] line 238 dereference failure: invalid integer address in a[i]: SUCCESS
+[strcmp.pointer_dereference.7] line 238 dereference failure: pointer NULL in b[i]: SUCCESS
+[strcmp.pointer_dereference.8] line 238 dereference failure: pointer invalid in b[i]: SUCCESS
+[strcmp.pointer_dereference.9] line 238 dereference failure: deallocated dynamic object in b[i]: SUCCESS
+[strcmp.pointer_dereference.10] line 238 dereference failure: dead object in b[i]: SUCCESS
+[strcmp.pointer_dereference.11] line 238 dereference failure: pointer outside object bounds in b[i]: SUCCESS
+[strcmp.pointer_dereference.12] line 238 dereference failure: invalid integer address in b[i]: SUCCESS
+[strcmp.overflow.2] line 239 arithmetic overflow on signed - in (signed int)a[i] - (signed int)b[i]: SUCCESS
+[strcmp.pointer_dereference.13] line 239 dereference failure: pointer NULL in a[i]: SUCCESS
+[strcmp.pointer_dereference.14] line 239 dereference failure: pointer invalid in a[i]: SUCCESS
+[strcmp.pointer_dereference.15] line 239 dereference failure: deallocated dynamic object in a[i]: SUCCESS
+[strcmp.pointer_dereference.16] line 239 dereference failure: dead object in a[i]: SUCCESS
+[strcmp.pointer_dereference.17] line 239 dereference failure: pointer outside object bounds in a[i]: SUCCESS
+[strcmp.pointer_dereference.18] line 239 dereference failure: invalid integer address in a[i]: SUCCESS
+[strcmp.pointer_dereference.19] line 239 dereference failure: pointer NULL in b[i]: SUCCESS
+[strcmp.pointer_dereference.20] line 239 dereference failure: pointer invalid in b[i]: SUCCESS
+[strcmp.pointer_dereference.21] line 239 dereference failure: deallocated dynamic object in b[i]: SUCCESS
+[strcmp.pointer_dereference.22] line 239 dereference failure: dead object in b[i]: SUCCESS
+[strcmp.pointer_dereference.23] line 239 dereference failure: pointer outside object bounds in b[i]: SUCCESS
+[strcmp.pointer_dereference.24] line 239 dereference failure: invalid integer address in b[i]: SUCCESS
+
+/var/folders/vw/6hnwg1k16vx5xxtzvbmbm9nr0000gn/T/verify_mw7iilq6/V18_B_2/verif_lib.c function strcpy
+[strcpy.overflow.1] line 245 arithmetic overflow on signed + in i + 1l: SUCCESS
+[strcpy.pointer_dereference.1] line 245 dereference failure: pointer NULL in d[i]: SUCCESS
+[strcpy.pointer_dereference.2] line 245 dereference failure: pointer invalid in d[i]: SUCCESS
+[strcpy.pointer_dereference.3] line 245 dereference failure: deallocated dynamic object in d[i]: SUCCESS
+[strcpy.pointer_dereference.4] line 245 dereference failure: dead object in d[i]: SUCCESS
+[strcpy.pointer_dereference.5] line 245 dereference failure: pointer outside object bounds in d[i]: SUCCESS
+[strcpy.pointer_dereference.6] line 245 dereference failure: invalid integer address in d[i]: SUCCESS
+[strcpy.pointer_dereference.7] line 245 dereference failure: pointer NULL in s[i]: SUCCESS
+[strcpy.pointer_dereference.8] line 245 dereference failure: pointer invalid in s[i]: SUCCESS
+[strcpy.pointer_dereference.9] line 245 dereference failure: deallocated dynamic object in s[i]: SUCCESS
+[strcpy.pointer_dereference.10] line 245 dereference failure: dead object in s[i]: SUCCESS
+[strcpy.pointer_dereference.11] line 245 dereference failure: pointer outside object bounds in s[i]: SUCCESS
+[strcpy.pointer_dereference.12] line 245 dereference failure: invalid integer address in s[i]: SUCCESS
+[strcpy.pointer_dereference.13] line 245 dereference failure: pointer NULL in s[i]: SUCCESS
+[strcpy.pointer_dereference.14] line 245 dereference failure: pointer invalid in s[i]: SUCCESS
+[strcpy.pointer_dereference.15] line 245 dereference failure: deallocated dynamic object in s[i]: SUCCESS
+[strcpy.pointer_dereference.16] line 245 dereference failure: dead object in s[i]: SUCCESS
+[strcpy.pointer_dereference.17] line 245 dereference failure: pointer outside object bounds in s[i]: SUCCESS
+[strcpy.pointer_dereference.18] line 245 dereference failure: invalid integer address in s[i]: SUCCESS
+
+/var/folders/vw/6hnwg1k16vx5xxtzvbmbm9nr0000gn/T/verify_mw7iilq6/V18_B_2/verif_lib.c function strcspn
+[strcspn.overflow.1] line 252 arithmetic overflow on signed + in j + 1l: SUCCESS
+[strcspn.overflow.2] line 252 arithmetic overflow on signed + in i + 1l: SUCCESS
+[strcspn.pointer_dereference.1] line 252 dereference failure: pointer NULL in s[i]: SUCCESS
+[strcspn.pointer_dereference.2] line 252 dereference failure: pointer invalid in s[i]: SUCCESS
+[strcspn.pointer_dereference.3] line 252 dereference failure: deallocated dynamic object in s[i]: SUCCESS
+[strcspn.pointer_dereference.4] line 252 dereference failure: dead object in s[i]: SUCCESS
+[strcspn.pointer_dereference.5] line 252 dereference failure: pointer outside object bounds in s[i]: SUCCESS
+[strcspn.pointer_dereference.6] line 252 dereference failure: invalid integer address in s[i]: SUCCESS
+[strcspn.pointer_dereference.7] line 252 dereference failure: pointer NULL in r[j]: SUCCESS
+[strcspn.pointer_dereference.8] line 252 dereference failure: pointer invalid in r[j]: SUCCESS
+[strcspn.pointer_dereference.9] line 252 dereference failure: deallocated dynamic object in r[j]: SUCCESS
+[strcspn.pointer_dereference.10] line 252 dereference failure: dead object in r[j]: SUCCESS
+[strcspn.pointer_dereference.11] line 252 dereference failure: pointer outside object bounds in r[j]: SUCCESS
+[strcspn.pointer_dereference.12] line 252 dereference failure: invalid integer address in r[j]: SUCCESS
+[strcspn.pointer_dereference.13] line 252 dereference failure: pointer NULL in s[i]: SUCCESS
+[strcspn.pointer_dereference.14] line 252 dereference failure: pointer invalid in s[i]: SUCCESS
+[strcspn.pointer_dereference.15] line 252 dereference failure: deallocated dynamic object in s[i]: SUCCESS
+[strcspn.pointer_dereference.16] line 252 dereference failure: dead object in s[i]: SUCCESS
+[strcspn.pointer_dereference.17] line 252 dereference failure: pointer outside object bounds in s[i]: SUCCESS
+[strcspn.pointer_dereference.18] line 252 dereference failure: invalid integer address in s[i]: SUCCESS
+
+/var/folders/vw/6hnwg1k16vx5xxtzvbmbm9nr0000gn/T/verify_mw7iilq6/V18_B_2/verif_lib.c function strlen
+[strlen.overflow.1] line 265 arithmetic overflow on signed + in i + 1l: SUCCESS
+[strlen.pointer_dereference.1] line 265 dereference failure: pointer NULL in s[i]: SUCCESS
+[strlen.pointer_dereference.2] line 265 dereference failure: pointer invalid in s[i]: SUCCESS
+[strlen.pointer_dereference.3] line 265 dereference failure: deallocated dynamic object in s[i]: SUCCESS
+[strlen.pointer_dereference.4] line 265 dereference failure: dead object in s[i]: SUCCESS
+[strlen.pointer_dereference.5] line 265 dereference failure: pointer outside object bounds in s[i]: SUCCESS
+[strlen.pointer_dereference.6] line 265 dereference failure: invalid integer address in s[i]: SUCCESS
+
+/var/folders/vw/6hnwg1k16vx5xxtzvbmbm9nr0000gn/T/verify_mw7iilq6/V18_B_2/verif_lib.c function strncat
+[strncat.overflow.1] line 273 arithmetic overflow on signed + in i + 1l: SUCCESS
+[strncat.pointer_dereference.1] line 273 dereference failure: pointer NULL in d[i]: SUCCESS
+[strncat.pointer_dereference.2] line 273 dereference failure: pointer invalid in d[i]: SUCCESS
+[strncat.pointer_dereference.3] line 273 dereference failure: deallocated dynamic object in d[i]: SUCCESS
+[strncat.pointer_dereference.4] line 273 dereference failure: dead object in d[i]: SUCCESS
+[strncat.pointer_dereference.5] line 273 dereference failure: pointer outside object bounds in d[i]: SUCCESS
+[strncat.pointer_dereference.6] line 273 dereference failure: invalid integer address in d[i]: SUCCESS
+[strncat.overflow.2] line 274 arithmetic overflow on signed + in i + 1l: SUCCESS
+[strncat.overflow.3] line 274 arithmetic overflow on signed + in j + 1l: SUCCESS
+[strncat.pointer_dereference.7] line 274 dereference failure: pointer NULL in d[i]: SUCCESS
+[strncat.pointer_dereference.8] line 274 dereference failure: pointer invalid in d[i]: SUCCESS
+[strncat.pointer_dereference.9] line 274 dereference failure: deallocated dynamic object in d[i]: SUCCESS
+[strncat.pointer_dereference.10] line 274 dereference failure: dead object in d[i]: SUCCESS
+[strncat.pointer_dereference.11] line 274 dereference failure: pointer outside object bounds in d[i]: SUCCESS
+[strncat.pointer_dereference.12] line 274 dereference failure: invalid integer address in d[i]: SUCCESS
+[strncat.pointer_dereference.13] line 274 dereference failure: pointer NULL in s[j]: SUCCESS
+[strncat.pointer_dereference.14] line 274 dereference failure: pointer invalid in s[j]: SUCCESS
+[strncat.pointer_dereference.15] line 274 dereference failure: deallocated dynamic object in s[j]: SUCCESS
+[strncat.pointer_dereference.16] line 274 dereference failure: dead object in s[j]: SUCCESS
+[strncat.pointer_dereference.17] line 274 dereference failure: pointer outside object bounds in s[j]: SUCCESS
+[strncat.pointer_dereference.18] line 274 dereference failure: invalid integer address in s[j]: SUCCESS
+[strncat.pointer_dereference.19] line 274 dereference failure: pointer NULL in s[j]: SUCCESS
+[strncat.pointer_dereference.20] line 274 dereference failure: pointer invalid in s[j]: SUCCESS
+[strncat.pointer_dereference.21] line 274 dereference failure: deallocated dynamic object in s[j]: SUCCESS
+[strncat.pointer_dereference.22] line 274 dereference failure: dead object in s[j]: SUCCESS
+[strncat.pointer_dereference.23] line 274 dereference failure: pointer outside object bounds in s[j]: SUCCESS
+[strncat.pointer_dereference.24] line 274 dereference failure: invalid integer address in s[j]: SUCCESS
+[strncat.pointer_dereference.25] line 275 dereference failure: pointer NULL in d[i]: SUCCESS
+[strncat.pointer_dereference.26] line 275 dereference failure: pointer invalid in d[i]: SUCCESS
+[strncat.pointer_dereference.27] line 275 dereference failure: deallocated dynamic object in d[i]: SUCCESS
+[strncat.pointer_dereference.28] line 275 dereference failure: dead object in d[i]: SUCCESS
+[strncat.pointer_dereference.29] line 275 dereference failure: pointer outside object bounds in d[i]: SUCCESS
+[strncat.pointer_dereference.30] line 275 dereference failure: invalid integer address in d[i]: SUCCESS
+
+/var/folders/vw/6hnwg1k16vx5xxtzvbmbm9nr0000gn/T/verify_mw7iilq6/V18_B_2/verif_lib.c function strncmp
+[strncmp.overflow.1] line 283 arithmetic overflow on signed - in (signed int)a[i] - (signed int)b[i]: SUCCESS
+[strncmp.overflow.2] line 283 arithmetic overflow on signed - in n - (signed long int)1: SUCCESS
+[strncmp.pointer_dereference.1] line 283 dereference failure: pointer NULL in a[i]: SUCCESS
+[strncmp.pointer_dereference.2] line 283 dereference failure: pointer invalid in a[i]: SUCCESS
+[strncmp.pointer_dereference.3] line 283 dereference failure: deallocated dynamic object in a[i]: SUCCESS
+[strncmp.pointer_dereference.4] line 283 dereference failure: dead object in a[i]: SUCCESS
+[strncmp.pointer_dereference.5] line 283 dereference failure: pointer outside object bounds in a[i]: SUCCESS
+[strncmp.pointer_dereference.6] line 283 dereference failure: invalid integer address in a[i]: SUCCESS
+[strncmp.pointer_dereference.7] line 283 dereference failure: pointer NULL in b[i]: SUCCESS
+[strncmp.pointer_dereference.8] line 283 dereference failure: pointer invalid in b[i]: SUCCESS
+[strncmp.pointer_dereference.9] line 283 dereference failure: deallocated dynamic object in b[i]: SUCCESS
+[strncmp.pointer_dereference.10] line 283 dereference failure: dead object in b[i]: SUCCESS
+[strncmp.pointer_dereference.11] line 283 dereference failure: pointer outside object bounds in b[i]: SUCCESS
+[strncmp.pointer_dereference.12] line 283 dereference failure: invalid integer address in b[i]: SUCCESS
+[strncmp.overflow.3] line 284 arithmetic overflow on signed + in i + 1l: SUCCESS
+[strncmp.pointer_dereference.13] line 284 dereference failure: pointer NULL in a[i]: SUCCESS
+[strncmp.pointer_dereference.14] line 284 dereference failure: pointer invalid in a[i]: SUCCESS
+[strncmp.pointer_dereference.15] line 284 dereference failure: deallocated dynamic object in a[i]: SUCCESS
+[strncmp.pointer_dereference.16] line 284 dereference failure: dead object in a[i]: SUCCESS
+[strncmp.pointer_dereference.17] line 284 dereference failure: pointer outside object bounds in a[i]: SUCCESS
+[strncmp.pointer_dereference.18] line 284 dereference failure: invalid integer address in a[i]: SUCCESS
+
+/var/folders/vw/6hnwg1k16vx5xxtzvbmbm9nr0000gn/T/verify_mw7iilq6/V18_B_2/verif_lib.c function strncpy
+[strncpy.overflow.1] line 290 arithmetic overflow on signed + in i + 1l: SUCCESS
+[strncpy.pointer_dereference.1] line 290 dereference failure: pointer NULL in d[i]: SUCCESS
+[strncpy.pointer_dereference.2] line 290 dereference failure: pointer invalid in d[i]: SUCCESS
+[strncpy.pointer_dereference.3] line 290 dereference failure: deallocated dynamic object in d[i]: SUCCESS
+[strncpy.pointer_dereference.4] line 290 dereference failure: dead object in d[i]: SUCCESS
+[strncpy.pointer_dereference.5] line 290 dereference failure: pointer outside object bounds in d[i]: SUCCESS
+[strncpy.pointer_dereference.6] line 290 dereference failure: invalid integer address in d[i]: SUCCESS
+[strncpy.pointer_dereference.7] line 290 dereference failure: pointer NULL in s[i]: SUCCESS
+[strncpy.pointer_dereference.8] line 290 dereference failure: pointer invalid in s[i]: SUCCESS
+[strncpy.pointer_dereference.9] line 290 dereference failure: deallocated dynamic object in s[i]: SUCCESS
+[strncpy.pointer_dereference.10] line 290 dereference failure: dead object in s[i]: SUCCESS
+[strncpy.pointer_dereference.11] line 290 dereference failure: pointer outside object bounds in s[i]: SUCCESS
+[strncpy.pointer_dereference.12] line 290 dereference failure: invalid integer address in s[i]: SUCCESS
+[strncpy.pointer_dereference.13] line 290 dereference failure: pointer NULL in s[i]: SUCCESS
+[strncpy.pointer_dereference.14] line 290 dereference failure: pointer invalid in s[i]: SUCCESS
+[strncpy.pointer_dereference.15] line 290 dereference failure: deallocated dynamic object in s[i]: SUCCESS
+[strncpy.pointer_dereference.16] line 290 dereference failure: dead object in s[i]: SUCCESS
+[strncpy.pointer_dereference.17] line 290 dereference failure: pointer outside object bounds in s[i]: SUCCESS
+[strncpy.pointer_dereference.18] line 290 dereference failure: invalid integer address in s[i]: SUCCESS
+
+/var/folders/vw/6hnwg1k16vx5xxtzvbmbm9nr0000gn/T/verify_mw7iilq6/V18_B_2/verif_lib.c function strnlen
+[strnlen.overflow.1] line 297 arithmetic overflow on signed + in i + 1l: SUCCESS
+[strnlen.pointer_dereference.1] line 297 dereference failure: pointer NULL in s[i]: SUCCESS
+[strnlen.pointer_dereference.2] line 297 dereference failure: pointer invalid in s[i]: SUCCESS
+[strnlen.pointer_dereference.3] line 297 dereference failure: deallocated dynamic object in s[i]: SUCCESS
+[strnlen.pointer_dereference.4] line 297 dereference failure: dead object in s[i]: SUCCESS
+[strnlen.pointer_dereference.5] line 297 dereference failure: pointer outside object bounds in s[i]: SUCCESS
+[strnlen.pointer_dereference.6] line 297 dereference failure: invalid integer address in s[i]: SUCCESS
+
+/var/folders/vw/6hnwg1k16vx5xxtzvbmbm9nr0000gn/T/verify_mw7iilq6/V18_B_2/verif_lib.c function strrand
+[strrand.overflow.1] line 304 arithmetic overflow on signed + in i + 1l: SUCCESS
+[strrand.pointer_dereference.1] line 304 dereference failure: pointer NULL in s[i]: SUCCESS
+[strrand.pointer_dereference.2] line 304 dereference failure: pointer invalid in s[i]: SUCCESS
+[strrand.pointer_dereference.3] line 304 dereference failure: deallocated dynamic object in s[i]: SUCCESS
+[strrand.pointer_dereference.4] line 304 dereference failure: dead object in s[i]: SUCCESS
+[strrand.pointer_dereference.5] line 304 dereference failure: pointer outside object bounds in s[i]: SUCCESS
+[strrand.pointer_dereference.6] line 304 dereference failure: invalid integer address in s[i]: SUCCESS
+
+/var/folders/vw/6hnwg1k16vx5xxtzvbmbm9nr0000gn/T/verify_mw7iilq6/V18_B_2/verif_lib.c function strrchr
+[strrchr.overflow.1] line 311 arithmetic overflow on signed + in i + 1l: SUCCESS
+[strrchr.pointer_dereference.1] line 311 dereference failure: pointer NULL in s[i]: SUCCESS
+[strrchr.pointer_dereference.2] line 311 dereference failure: pointer invalid in s[i]: SUCCESS
+[strrchr.pointer_dereference.3] line 311 dereference failure: deallocated dynamic object in s[i]: SUCCESS
+[strrchr.pointer_dereference.4] line 311 dereference failure: dead object in s[i]: SUCCESS
+[strrchr.pointer_dereference.5] line 311 dereference failure: pointer outside object bounds in s[i]: SUCCESS
+[strrchr.pointer_dereference.6] line 311 dereference failure: invalid integer address in s[i]: SUCCESS
+
+/var/folders/vw/6hnwg1k16vx5xxtzvbmbm9nr0000gn/T/verify_mw7iilq6/V18_B_2/verif_lib.c function strspn
+[strspn.overflow.1] line 319 arithmetic overflow on signed + in j + 1l: SUCCESS
+[strspn.overflow.2] line 319 arithmetic overflow on signed + in i + 1l: SUCCESS
+[strspn.pointer_dereference.1] line 319 dereference failure: pointer NULL in s[i]: SUCCESS
+[strspn.pointer_dereference.2] line 319 dereference failure: pointer invalid in s[i]: SUCCESS
+[strspn.pointer_dereference.3] line 319 dereference failure: deallocated dynamic object in s[i]: SUCCESS
+[strspn.pointer_dereference.4] line 319 dereference failure: dead object in s[i]: SUCCESS
+[strspn.pointer_dereference.5] line 319 dereference failure: pointer outside object bounds in s[i]: SUCCESS
+[strspn.pointer_dereference.6] line 319 dereference failure: invalid integer address in s[i]: SUCCESS
+[strspn.pointer_dereference.7] line 319 dereference failure: pointer NULL in a[j]: SUCCESS
+[strspn.pointer_dereference.8] line 319 dereference failure: pointer invalid in a[j]: SUCCESS
+[strspn.pointer_dereference.9] line 319 dereference failure: deallocated dynamic object in a[j]: SUCCESS
+[strspn.pointer_dereference.10] line 319 dereference failure: dead object in a[j]: SUCCESS
+[strspn.pointer_dereference.11] line 319 dereference failure: pointer outside object bounds in a[j]: SUCCESS
+[strspn.pointer_dereference.12] line 319 dereference failure: invalid integer address in a[j]: SUCCESS
+[strspn.pointer_dereference.13] line 319 dereference failure: pointer NULL in s[i]: SUCCESS
+[strspn.pointer_dereference.14] line 319 dereference failure: pointer invalid in s[i]: SUCCESS
+[strspn.pointer_dereference.15] line 319 dereference failure: deallocated dynamic object in s[i]: SUCCESS
+[strspn.pointer_dereference.16] line 319 dereference failure: dead object in s[i]: SUCCESS
+[strspn.pointer_dereference.17] line 319 dereference failure: pointer outside object bounds in s[i]: SUCCESS
+[strspn.pointer_dereference.18] line 319 dereference failure: invalid integer address in s[i]: SUCCESS
+[strspn.pointer_dereference.19] line 320 dereference failure: pointer NULL in a[j]: SUCCESS
+[strspn.pointer_dereference.20] line 320 dereference failure: pointer invalid in a[j]: SUCCESS
+[strspn.pointer_dereference.21] line 320 dereference failure: deallocated dynamic object in a[j]: SUCCESS
+[strspn.pointer_dereference.22] line 320 dereference failure: dead object in a[j]: SUCCESS
+[strspn.pointer_dereference.23] line 320 dereference failure: pointer outside object bounds in a[j]: SUCCESS
+[strspn.pointer_dereference.24] line 320 dereference failure: invalid integer address in a[j]: SUCCESS
+
+/var/folders/vw/6hnwg1k16vx5xxtzvbmbm9nr0000gn/T/verify_mw7iilq6/V18_B_2/verif_lib.c function strstr
+[strstr.overflow.1] line 327 arithmetic overflow on signed + in len + 1l: SUCCESS
+[strstr.pointer_dereference.1] line 327 dereference failure: pointer NULL in nd[len]: SUCCESS
+[strstr.pointer_dereference.2] line 327 dereference failure: pointer invalid in nd[len]: SUCCESS
+[strstr.pointer_dereference.3] line 327 dereference failure: deallocated dynamic object in nd[len]: SUCCESS
+[strstr.pointer_dereference.4] line 327 dereference failure: dead object in nd[len]: SUCCESS
+[strstr.pointer_dereference.5] line 327 dereference failure: pointer outside object bounds in nd[len]: SUCCESS
+[strstr.pointer_dereference.6] line 327 dereference failure: invalid integer address in nd[len]: SUCCESS
+[strstr.overflow.9] line 328 arithmetic overflow on signed + in i + 1l: SUCCESS
+[strstr.pointer_dereference.7] line 328 dereference failure: pointer NULL in h[i]: SUCCESS
+[strstr.pointer_dereference.8] line 328 dereference failure: pointer invalid in h[i]: SUCCESS
+[strstr.pointer_dereference.9] line 328 dereference failure: deallocated dynamic object in h[i]: SUCCESS
+[strstr.pointer_dereference.10] line 328 dereference failure: dead object in h[i]: SUCCESS
+[strstr.pointer_dereference.11] line 328 dereference failure: pointer outside object bounds in h[i]: SUCCESS
+[strstr.pointer_dereference.12] line 328 dereference failure: invalid integer address in h[i]: SUCCESS
+[strstr.overflow.2] line 329 arithmetic overflow on signed - in len - (signed long int)1: SUCCESS
+[strstr.overflow.3] line 329 arithmetic overflow on signed + in i + j: SUCCESS
+[strstr.overflow.4] line 329 arithmetic overflow on signed + in j + 1l: SUCCESS
+[strstr.pointer_dereference.13] line 329 dereference failure: pointer NULL in h[i + j]: SUCCESS
+[strstr.pointer_dereference.14] line 329 dereference failure: pointer invalid in h[i + j]: SUCCESS
+[strstr.pointer_dereference.15] line 329 dereference failure: deallocated dynamic object in h[i + j]: SUCCESS
+[strstr.pointer_dereference.16] line 329 dereference failure: dead object in h[i + j]: SUCCESS
+[strstr.pointer_dereference.17] line 329 dereference failure: pointer outside object bounds in h[i + j]: SUCCESS
+[strstr.pointer_dereference.18] line 329 dereference failure: invalid integer address in h[i + j]: SUCCESS
+[strstr.pointer_dereference.19] line 329 dereference failure: pointer NULL in nd[j]: SUCCESS
+[strstr.pointer_dereference.20] line 329 dereference failure: pointer invalid in nd[j]: SUCCESS
+[strstr.pointer_dereference.21] line 329 dereference failure: deallocated dynamic object in nd[j]: SUCCESS
+[strstr.pointer_dereference.22] line 329 dereference failure: dead object in nd[j]: SUCCESS
+[strstr.pointer_dereference.23] line 329 dereference failure: pointer outside object bounds in nd[j]: SUCCESS
+[strstr.pointer_dereference.24] line 329 dereference failure: invalid integer address in nd[j]: SUCCESS
+[strstr.overflow.5] line 330 arithmetic overflow on signed - in len - (signed long int)1: SUCCESS
+[strstr.overflow.6] line 330 arithmetic overflow on signed + in i + len: SUCCESS
+[strstr.overflow.7] line 330 arithmetic overflow on signed - in (i + len) - (signed long int)1: SUCCESS
+[strstr.overflow.8] line 330 arithmetic overflow on signed - in len - (signed long int)1: SUCCESS
+[strstr.pointer_dereference.25] line 330 dereference failure: pointer NULL in h[(i + len) - (signed long int)1]: SUCCESS
+[strstr.pointer_dereference.26] line 330 dereference failure: pointer invalid in h[(i + len) - (signed long int)1]: SUCCESS
+[strstr.pointer_dereference.27] line 330 dereference failure: deallocated dynamic object in h[(i + len) - (signed long int)1]: SUCCESS
+[strstr.pointer_dereference.28] line 330 dereference failure: dead object in h[(i + len) - (signed long int)1]: SUCCESS
+[strstr.pointer_dereference.29] line 330 dereference failure: pointer outside object bounds in h[(i + len) - (signed long int)1]: SUCCESS
+[strstr.pointer_dereference.30] line 330 dereference failure: invalid integer address in h[(i + len) - (signed long int)1]: SUCCESS
+[strstr.pointer_dereference.31] line 330 dereference failure: pointer NULL in nd[len - (signed long int)1]: SUCCESS
+[strstr.pointer_dereference.32] line 330 dereference failure: pointer invalid in nd[len - (signed long int)1]: SUCCESS
+[strstr.pointer_dereference.33] line 330 dereference failure: deallocated dynamic object in nd[len - (signed long int)1]: SUCCESS
+[strstr.pointer_dereference.34] line 330 dereference failure: dead object in nd[len - (signed long int)1]: SUCCESS
+[strstr.pointer_dereference.35] line 330 dereference failure: pointer outside object bounds in nd[len - (signed long int)1]: SUCCESS
+[strstr.pointer_dereference.36] line 330 dereference failure: invalid integer address in nd[len - (signed long int)1]: SUCCESS
+
+** 0 of 585 failed (1 iterations)
+VERIFICATION SUCCESSFUL
+**** WARNING: Use --unwinding-assertions to obtain sound verification results

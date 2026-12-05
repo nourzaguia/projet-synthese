@@ -1,0 +1,86 @@
+## Overall behavior
+
+The four files form a simple call chain:
+
+```text
+M04_entry()
+  -> M04_bUse()
+    -> M04_cUse()
+      -> M04_dUse()
+```
+
+The intermediate functions only forward the same `cryptoKey` pointer without modifying it.
+
+### Key creation
+
+`M04_entry()` copies the compile-time constant:
+
+```c
+#define KEY_TEXT "abc123XYZ"
+```
+
+into a 100-byte stack buffer and passes it through the call chain. Although `strcpy()` is generally unsafe, this particular copy fits because the fixed string is only 9 characters plus the terminating null byte.
+
+### Encryption
+
+`M04_dUse()`:
+
+1. Places `"String to be encrypted"` into a buffer.
+2. Acquires a Windows CryptoAPI provider context.
+3. Creates a SHA-256 hash object.
+4. Hashes the bytes of `"abc123XYZ"`.
+5. Calls `CryptDeriveKey()` to derive an AES-256 key from that hash.
+6. Calls `CryptEncrypt()` to encrypt the fixed plaintext.
+7. Prints the ciphertext in byte/hex form through `printBytesLine()`.
+8. Destroys the key and hash objects and releases the provider context.
+
+The plaintext length excludes the C null terminator. It is 22 bytes, so with AES block padding the resulting ciphertext would normally be 32 bytes.
+
+## Security and correctness concerns
+
+### Hard-coded cryptographic key
+
+The primary weakness is that the encryption secret is embedded directly in the source code and resulting executable:
+
+```c
+#define KEY_TEXT "abc123XYZ"
+```
+
+Anyone with access to either can recover it and decrypt data produced with the same scheme. The key also has low entropy and resembles a password rather than a randomly generated 256-bit key.
+
+### Inadequate password-based derivation
+
+Hashing the password once with SHA-256 is not a suitable password-based key derivation process. There is no salt and no work factor, making offline guessing inexpensive. A modern implementation should use PBKDF2, scrypt, Argon2, or a platform key-management facility.
+
+### Deterministic and unauthenticated encryption
+
+Legacy CryptoAPI AES keys normally default to CBC mode with an initial zero IV unless explicitly configured. Consequently, repeated encryption with the same key and plaintext can produce the same ciphertext and expose equality or prefix patterns.
+
+CBC encryption also provides no authentication, so ciphertext can potentially be modified without reliable detection. An authenticated mode such as AES-GCM should be used with a fresh random nonce for every encryption.
+
+### Possible provider-name/type mismatch
+
+The code requests:
+
+```c
+MS_ENHANCED_PROV, PROV_RSA_AES
+```
+
+`MS_ENHANCED_PROV` commonly names the older Enhanced provider, while the provider normally associated with `PROV_RSA_AES` is `MS_ENH_RSA_AES_PROV`. On some systems this combination can cause `CryptAcquireContext()` to fail with a provider-type error.
+
+### Provider context handling
+
+If acquisition fails for any reason, the code immediately retries with `CRYPT_NEWKEYSET`. It does not verify that the original failure was specifically caused by a missing key container. It may therefore mask configuration, permission, or provider errors.
+
+For operations that do not require a persisted key container, `CRYPT_VERIFYCONTEXT` would generally be more appropriate. The current code may unnecessarily create or depend on a persistent default container.
+
+### Other issues
+
+- The key buffer is not securely erased before returning, leaving key material in stack memory.
+- `strcpy()` is safe only because the current literal is short; changing `KEY_TEXT` could introduce a stack overflow.
+- Error paths call `exit(1)`, which is unsuitable if this code is part of a larger application or library.
+- Some failure paths terminate without explicitly releasing resources already acquired, though process termination will reclaim them.
+- Ciphertext is printed, which may be undesirable depending on whether output is logged or exposed.
+- The code uses the legacy CryptoAPI. Modern Windows code should generally use CNG APIs such as `BCrypt` or a well-reviewed higher-level cryptographic library.
+
+In short, the code attempts to encrypt a fixed string using an AES-256 key derived from a hard-coded password, but its key management, derivation, encryption mode, and provider handling are not appropriate for secure production use.

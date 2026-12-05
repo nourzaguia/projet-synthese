@@ -1,0 +1,53 @@
+--- /Users/nourzaguia/verisec-project/verisec/programs/apps/edbrowse/CVE-2006-6909/ftpls/strcmp_bad.c	2026-11-25 21:48:00
++++ /Users/nourzaguia/verisec-project/dataset/cases/V08/vulnerable/program.c	2026-11-25 21:54:01
+@@ -1,24 +1,18 @@
+-#include "../constants.h"
++#include "defs.h"
+ 
+-extern int nondet_int();
++extern int input_int();
+ 
+ void ftpls (char *line)
+ {
+     int j;
+ 
+-    /* Stop at either:
+-     *  (1) first char before EOS which isn't in "-rwxdls", or,
+-     *  (2) first EOS
+-     */
+     for(j = 0; line[j] != EOS; ++j)
+       if (!strchr("-", line[j]))
+         break;
+ 
+-    if(j == J && line[j] == ' ') {	/* long list */
+-      /* BUG! No bounds check. */
++    if(j == J && line[j] == ' ') {
+       char user[USERSZ];
+-      /* BAD */
+-      r_strcpy (user, line + j);
++      strcpy (user, line + j);
+     }
+ }
+ 
+@@ -38,7 +32,7 @@
+ 
+  top:
+ 
+-  while((c = nondet_int()) != EOF) {
++  while((c = input_int()) != EOF) {
+     if(c == '\r')
+       c = '\n';
+     if(c == '\n') {
+@@ -47,12 +41,6 @@
+       } else {
+         if(!out_l)
+           continue;
+-        /* This assertion is meant to stop SatAbs from going insane 
+-         * and reporting a spurious error in strcmp. Which it still
+-         * does. :-/
+-         * 
+-         */
+-        assert (out_l <= INSZ-1);
+         if (out_l > npfsize && !strcmp(out + out_l - npfsize, npf)) {
+           dirmode = true;
+           goto top;

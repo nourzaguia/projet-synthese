@@ -1,0 +1,21 @@
+Line numbers below refer to the files exactly as shown.
+
+| Location | Potential vulnerability | CWE | Explanation |
+|---|---|---:|---|
+| `file_1.c:2`, used at `file_1.c:12–13` and `file_2.c:30–35` | Hardcoded cryptographic key | **CWE-321** | The key material `"abc123XYZ"` is embedded in the source and consequently in the compiled binary. Anyone with access to the source or executable can recover it and decrypt data encrypted with the same key. |
+| `file_1.c:2`; `file_2.c:25–35` | Weak, low-entropy key derivation | **CWE-916**; possibly **CWE-326** | A short human-readable string is hashed once with SHA-256 and passed to `CryptDeriveKey`. There is no random salt or work factor, so an attacker can cheaply test candidate passwords offline. SHA-256 output length does not turn a weak password into a strong 256-bit secret. A password KDF such as PBKDF2, scrypt, or Argon2 should be used. |
+| `file_2.c:35–40` | Predictable/default IV | **CWE-329** | No IV is generated or configured before `CryptEncrypt`. CryptoAPI-derived block-cipher keys normally start with a zero IV and use CBC by default. Reusing that IV with the same derived key makes encryption deterministic and leaks whether plaintext prefixes are equal. |
+| `file_2.c:40` | Encryption without authentication | **CWE-353** | `CryptEncrypt` provides confidentiality but no integrity/authenticity check. An attacker may be able to modify CBC ciphertext without detection. An authenticated mode such as AES-GCM should be used, or encryption should be combined correctly with a MAC. |
+| `file_1.c:12` | Unbounded string copy, currently not overflowing | **CWE-120** | `strcpy` does not know the size of `cryptoKeyBuffer`. With the current nine-character literal and 100-byte buffer, this particular copy fits and is **not currently an overflow**. It becomes vulnerable if `KEY_TEXT` is later changed to more than 99 bytes. |
+| `file_1.c:10–14` | Sensitive key material is not cleared from stack memory | **CWE-244** | `cryptoKeyBuffer` retains the key until overwritten after the function returns. Sensitive temporary buffers should normally be erased with a function the compiler cannot optimize away. In this case the benefit is limited because the same key is already embedded in the executable. |
+| CryptoAPI calls throughout `file_2.c`, especially `17–40` | Use of a deprecated/legacy API | **CWE-477** | Microsoft CryptoAPI is deprecated for new development in favor of CNG (`BCrypt*`/`NCrypt*`). Deprecation alone does not make this code exploitable, but it increases the risk of insecure defaults and makes authenticated encryption harder to implement correctly. |
+| `file_2.c:17–23` | Unnecessary persistent key-container creation | No clear CWE; possibly configuration/resource concern | If opening the default key container fails, the code attempts to create a persistent one with `CRYPT_NEWKEYSET`. It does not check that the original error was specifically “keyset does not exist,” and it never deletes the created container. For an ephemeral derived key, `CRYPT_VERIFYCONTEXT` would generally be more appropriate. |
+
+### Additional observations
+
+- The `encrypted[200]` buffer at `file_2.c:15` is large enough for the current 22-byte plaintext plus padding, so there is no current encryption-buffer overflow.
+- The `memcpy` at `file_2.c:16` is also safe for the fixed plaintext currently used.
+- The pointer indirection through `void *` at `file_1.c:13` and `file_2.c:7–8` is awkward but valid for this synchronous call.
+- Error paths call `exit(1)` without explicit handle cleanup. Because the process immediately terminates, Windows will reclaim the handles; this is poor structure but not a meaningful resource-exhaustion vulnerability in the code as shown.
+
+The principal vulnerability is **CWE-321: use of a hardcoded cryptographic key**, compounded by weak derivation, a predictable IV, and lack of authenticated encryption.

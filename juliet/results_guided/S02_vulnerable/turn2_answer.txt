@@ -1,0 +1,20 @@
+Line numbers below refer to the code exactly as shown.
+
+| Severity | Lines | Vulnerability | CWE |
+|---|---:|---|---|
+| High | **2, 21** | **Hard-coded cryptographic key.** `"abc123XYZ"` is compiled into the program and can usually be recovered from the executable. Anyone obtaining it can reproduce the AES key and decrypt data encrypted by this code. | **CWE-321: Use of Hard-coded Cryptographic Key** |
+| High/Medium | **39–49** | **Weak key derivation.** The short, low-entropy string is hashed once and used to derive the encryption key. There is no salt and no deliberately expensive password KDF, making dictionary or brute-force attacks inexpensive if the source string is treated as a password. | **CWE-916: Use of Password Hash With Insufficient Computational Effort**; potentially **CWE-760: Use of a One-Way Hash without a Salt** |
+| Medium | **49, 54** | **Predictable/default IV.** The code never generates or sets an IV. A CryptoAPI key created by `CryptDeriveKey` initially has a zero IV, and its default block mode is generally CBC. Reusing the same key and zero IV makes encryption deterministic and leaks whether plaintext prefixes repeat. | **CWE-329: Generation of Predictable IV with CBC Mode** |
+| Medium | **54** | **No ciphertext authentication/integrity protection.** `CryptEncrypt` provides encryption but no MAC or authentication tag. CBC ciphertext can be modified without the recipient necessarily detecting it, depending on how decryption is implemented. Use an authenticated mode such as AES-GCM, or an encrypt-then-MAC design. | **CWE-353: Missing Support for Integrity Check** |
+| Low / latent | **21** | **Unbounded `strcpy`.** It is safe with the current 9-character constant and 100-byte destination, so there is no current overflow. However, increasing or replacing `KEY_TEXT` could create a stack-buffer overflow. | **CWE-120: Buffer Copy without Checking Size of Input** |
+| Low / defense in depth | **16–22, 44** | **Sensitive key material remains in ordinary memory.** `cryptoKeyBuffer` is not securely erased before returning. The hard-coded key also remains present in the executable. Memory disclosure or dump access could expose it. | **CWE-316: Cleartext Storage of Sensitive Information in Memory** |
+
+### Additional concerns without a strong direct CWE mapping
+
+- **Lines 31–36:** The code opens or creates a persistent default key container even though only temporary symmetric encryption is needed. `CRYPT_VERIFYCONTEXT` would normally be more appropriate.
+- **Lines 31–54:** It uses the legacy Windows CryptoAPI. For new Windows code, CNG APIs such as `BCrypt*` are preferred. Deprecation alone is not necessarily a vulnerability.
+- **Lines 35–57:** Errors call `exit(1)`, terminating the entire process. This can become a denial-of-service concern if `S02_entry()` is used inside a larger service and an attacker can induce cryptographic-provider failures.
+- **Lines 30 and 54:** The fixed 200-byte ciphertext buffer is large enough for the current fixed plaintext. It would need explicit bounds checks if the plaintext became variable.
+- **Line 59:** Printing ciphertext is not normally a confidentiality vulnerability by itself, but because the key and IV are fixed, repeated output can reveal repeated plaintext.
+
+The clearest confirmed vulnerability is the **hard-coded encryption key**. The predictable IV and lack of authentication also make the cryptographic construction unsuitable for protecting real attacker-accessible data. Findings involving `common.h`, `printLine`, and `printBytesLine` cannot be fully assessed without their implementations.

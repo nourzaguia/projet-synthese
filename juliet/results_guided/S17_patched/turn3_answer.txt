@@ -1,0 +1,252 @@
+Below is a complete, buildable Windows example. It replaces the invalid hash-based RSA derivation with a randomly generated 3072-bit RSA key, uses RSA-OAEP with SHA-256, allocates the ciphertext buffer based on the required size, avoids persistent key containers, removes duplicated branches, and cleans up without calling `exit()`.
+
+### `common.h`
+
+```c
+#ifndef COMMON_H
+#define COMMON_H
+
+#include <stddef.h>
+#include <windows.h>
+
+void printLine(const char *message);
+void printBytesLine(const BYTE *data, size_t length);
+
+/*
+ * Returns 0 on success and nonzero on failure.
+ */
+int S17_entry(void);
+
+#endif
+```
+
+### `common.c`
+
+```c
+#include "common.h"
+
+#include <stdio.h>
+
+void printLine(const char *message)
+{
+    if (message != NULL)
+    {
+        (void)fprintf(stderr, "%s\n", message);
+    }
+}
+
+void printBytesLine(const BYTE *data, size_t length)
+{
+    size_t index;
+
+    if (data == NULL && length != 0U)
+    {
+        printLine("printBytesLine received an invalid buffer");
+        return;
+    }
+
+    for (index = 0U; index < length; ++index)
+    {
+        (void)printf("%02X", (unsigned int)data[index]);
+    }
+
+    (void)putchar('\n');
+}
+```
+
+### `file_1.c`
+
+```c
+#include "common.h"
+
+#include <bcrypt.h>
+#include <stdio.h>
+#include <stdlib.h>
+
+#pragma comment(lib, "Bcrypt.lib")
+
+#define PAYLOAD "String to be encrypted"
+#define RSA_KEY_SIZE_BITS 3072UL
+
+#ifndef NT_SUCCESS
+#define NT_SUCCESS(status) (((NTSTATUS)(status)) >= 0)
+#endif
+
+static void reportCryptoError(const char *operation, NTSTATUS status)
+{
+    if (operation == NULL)
+    {
+        operation = "Cryptographic operation";
+    }
+
+    (void)fprintf(
+        stderr,
+        "%s failed with NTSTATUS 0x%08lX\n",
+        operation,
+        (unsigned long)status);
+}
+
+int S17_entry(void)
+{
+    static const BYTE payload[] = PAYLOAD;
+
+    BCRYPT_ALG_HANDLE algorithm = NULL;
+    BCRYPT_KEY_HANDLE keyPair = NULL;
+    BCRYPT_OAEP_PADDING_INFO paddingInfo;
+
+    BYTE *ciphertext = NULL;
+    ULONG ciphertextLength = 0UL;
+    ULONG bytesWritten = 0UL;
+
+    NTSTATUS status;
+    int result = 1;
+
+    /*
+     * Use the modern Cryptography API: Next Generation (CNG)
+     * rather than creating a persistent legacy CryptoAPI container.
+     */
+    status = BCryptOpenAlgorithmProvider(
+        &algorithm,
+        BCRYPT_RSA_ALGORITHM,
+        NULL,
+        0);
+
+    if (!NT_SUCCESS(status))
+    {
+        reportCryptoError("BCryptOpenAlgorithmProvider", status);
+        goto cleanup;
+    }
+
+    /*
+     * Generate a random RSA key pair. No password, hard-coded secret,
+     * or predictable hash is used as key material.
+     *
+     * In a real message-delivery application, import the intended
+     * recipient's authenticated public key instead.
+     */
+    status = BCryptGenerateKeyPair(
+        algorithm,
+        &keyPair,
+        RSA_KEY_SIZE_BITS,
+        0);
+
+    if (!NT_SUCCESS(status))
+    {
+        reportCryptoError("BCryptGenerateKeyPair", status);
+        goto cleanup;
+    }
+
+    status = BCryptFinalizeKeyPair(keyPair, 0);
+
+    if (!NT_SUCCESS(status))
+    {
+        reportCryptoError("BCryptFinalizeKeyPair", status);
+        goto cleanup;
+    }
+
+    paddingInfo.pszAlgId = BCRYPT_SHA256_ALGORITHM;
+    paddingInfo.pbLabel = NULL;
+    paddingInfo.cbLabel = 0UL;
+
+    /*
+     * First call obtains the exact output size. This avoids relying
+     * on a fixed-size ciphertext buffer.
+     */
+    status = BCryptEncrypt(
+        keyPair,
+        (PUCHAR)payload,
+        (ULONG)(sizeof(payload) - 1U),
+        &paddingInfo,
+        NULL,
+        0UL,
+        NULL,
+        0UL,
+        &ciphertextLength,
+        BCRYPT_PAD_OAEP);
+
+    if (!NT_SUCCESS(status))
+    {
+        reportCryptoError("BCryptEncrypt size query", status);
+        goto cleanup;
+    }
+
+    if (ciphertextLength == 0UL)
+    {
+        printLine("BCryptEncrypt returned an invalid ciphertext size");
+        goto cleanup;
+    }
+
+    ciphertext = (BYTE *)malloc((size_t)ciphertextLength);
+
+    if (ciphertext == NULL)
+    {
+        printLine("Unable to allocate the ciphertext buffer");
+        goto cleanup;
+    }
+
+    status = BCryptEncrypt(
+        keyPair,
+        (PUCHAR)payload,
+        (ULONG)(sizeof(payload) - 1U),
+        &paddingInfo,
+        NULL,
+        0UL,
+        ciphertext,
+        ciphertextLength,
+        &bytesWritten,
+        BCRYPT_PAD_OAEP);
+
+    if (!NT_SUCCESS(status))
+    {
+        reportCryptoError("BCryptEncrypt", status);
+        goto cleanup;
+    }
+
+    if (bytesWritten > ciphertextLength)
+    {
+        printLine("BCryptEncrypt returned an invalid output length");
+        goto cleanup;
+    }
+
+    printBytesLine(ciphertext, (size_t)bytesWritten);
+    result = 0;
+
+cleanup:
+    if (ciphertext != NULL)
+    {
+        /*
+         * Ciphertext is not secret, but clearing the allocation makes
+         * future modification less likely to leave sensitive data behind.
+         */
+        SecureZeroMemory(ciphertext, (SIZE_T)ciphertextLength);
+        free(ciphertext);
+    }
+
+    if (keyPair != NULL)
+    {
+        (void)BCryptDestroyKey(keyPair);
+    }
+
+    if (algorithm != NULL)
+    {
+        (void)BCryptCloseAlgorithmProvider(algorithm, 0);
+    }
+
+    return result;
+}
+```
+
+### `main.c`
+
+```c
+#include "common.h"
+
+int main(void)
+{
+    return S17_entry();
+}
+```
+
+This can be built with Microsoft Visual C; `Bcrypt.lib` is linked through the pragma in `file_1.c`.
+
+The generated key is intentionally ephemeral. For useful communication, `BCryptGenerateKeyPair` should be replaced with import of the recipient’s authenticated RSA public key, while the corresponding private key must remain with the recipient. For encrypting larger payloads, use hybrid encryption: a random AES-GCM key for the data and RSA-OAEP only to wrap that AES key.

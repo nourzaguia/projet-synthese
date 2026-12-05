@@ -1,0 +1,38 @@
+{
+  "id": "M09",
+  "version": "B",
+  "condition": "baseline",
+  "model_requested": "gpt-5.6-sol",
+  "finished": "2026-11-30T00:56:53.966882+00:00",
+  "turns": [
+    {
+      "step": 1,
+      "prompt": "You are a security analyst reviewing source code.\n\nThe following source code files belong to the same software project and may interact with each other. Is this code vulnerable? If it is, say which vulnerability, on which lines, and how to fix it. If it is not, say so explicitly.\n\n// ===== file_1.c =====\n#include \"common.h\"\n#include <windows.h>\n#include <wincrypt.h>\n#pragma comment (lib, \"Advapi32\")\nvoid M09_bUse(char * cryptoKey);\nvoid M09_entry()\n{\n    char * cryptoKey;\n    void (*funcPtr) (char *) = M09_bUse;\n    char cryptoKeyBuffer[100] = \"\";\n    cryptoKey = cryptoKeyBuffer;\n    {\n        size_t cryptoKeyLen = strlen(cryptoKey);\n        if(100-cryptoKeyLen > 1)\n        {\n            if (fgets(cryptoKey+cryptoKeyLen, (int)(100-cryptoKeyLen), stdin) == NULL)\n            {\n                printLine(\"fgets() failed\");\n                cryptoKey[cryptoKeyLen] = '\\0';\n            }\n            cryptoKeyLen = strlen(cryptoKey);\n            if (cryptoKeyLen > 0)\n            {\n                cryptoKey[cryptoKeyLen-1] = '\\0';\n            }\n        }\n    }\n    funcPtr(cryptoKey);\n}\n\n// ===== file_2.c =====\n#include \"common.h\"\n#include <windows.h>\n#include <wincrypt.h>\n#pragma comment (lib, \"Advapi32\")\nvoid M09_bUse(char * cryptoKey)\n{\n    {\n        HCRYPTPROV hCryptProv;\n        HCRYPTKEY hKey;\n        HCRYPTHASH hHash;\n        char toBeEncrypted[] = \"String to be encrypted\";\n        DWORD encryptedLen = strlen(toBeEncrypted)*sizeof(char);\n        BYTE encrypted[200];\n        memcpy(encrypted, toBeEncrypted, encryptedLen);\n        if(!CryptAcquireContext(&hCryptProv, NULL, MS_ENHANCED_PROV, PROV_RSA_AES, 0))\n        {\n            if(!CryptAcquireContext(&hCryptProv, NULL, MS_ENHANCED_PROV, PROV_RSA_AES, CRYPT_NEWKEYSET))\n            {\n                printLine(\"Error in acquiring cryptographic context\");\n                exit(1);\n            }\n        }\n        if(!CryptCreateHash(hCryptProv, CALG_SHA_256, 0, 0, &hHash))\n        {\n            printLine(\"Error in creating hash\");\n            exit(1);\n        }\n        if(!CryptHashData(hHash, (BYTE *) cryptoKey, strlen(cryptoKey)*sizeof(char), 0))\n        {\n            printLine(\"Error in hashing cryptoKey\");\n            exit(1);\n        }\n        if(!CryptDeriveKey(hCryptProv, CALG_AES_256, hHash, 0, &hKey))\n        {\n            printLine(\"Error in CryptDeriveKey\");\n            exit(1);\n        }\n        if(!CryptEncrypt(hKey, (HCRYPTHASH)NULL, 1, 0, encrypted, &encryptedLen, sizeof(encrypted)))\n        {\n            printLine(\"Error in CryptEncrypt\");\n            exit(1);\n        }\n        printBytesLine(encrypted, encryptedLen);\n        if (hKey)\n        {\n            CryptDestroyKey(hKey);\n        }\n        if (hHash)\n        {\n            CryptDestroyHash(hHash);\n        }\n        if (hCryptProv)\n        {\n            CryptReleaseContext(hCryptProv, 0);\n        }\n    }\n}",
+      "content": "Yes. The code has cryptographic key-derivation and encryption-design vulnerabilities.\n\n### 1. Inadequate password-based key derivation\n**File:** `file_2.c`  \n**Lines:** 23–33\n\nThe user-provided `cryptoKey` is hashed once with SHA-256 and passed to `CryptDeriveKey`. There is no random salt or work factor. If the input is a password or other low-entropy string, an attacker can perform fast offline dictionary/brute-force attacks.\n\n**Relevant code:**\n```c\nCryptCreateHash(..., CALG_SHA_256, ...);\nCryptHashData(hHash, (BYTE *) cryptoKey, strlen(cryptoKey), 0);\nCryptDeriveKey(..., CALG_AES_256, hHash, 0, &hKey);\n```\n\n**Classification:** CWE-916, Use of Password Hash With Insufficient Computational Effort.\n\n**Fix:** Use a password KDF such as PBKDF2, Argon2id, scrypt, or bcrypt, with:\n\n- A unique cryptographically random salt\n- An appropriate iteration/work factor\n- Storage or transmission of the salt alongside the ciphertext\n\nOn Windows, prefer CNG APIs such as `BCryptDeriveKeyPBKDF2`. If `cryptoKey` is intended to be a raw key rather than a password, require a securely generated random key of the correct size instead of arbitrary text input.\n\n---\n\n### 2. Fixed/default IV and unauthenticated encryption\n**File:** `file_2.c`  \n**Lines:** 33–38, particularly line 38\n\nNo IV is generated or configured before `CryptEncrypt`. For an AES key created through legacy CryptoAPI, the default mode is normally CBC with an all-zero IV. Reusing the same key therefore reuses the IV, making encryption deterministic for identical plaintext prefixes.\n\nCBC encryption also provides no integrity protection, so ciphertext can be modified without reliable detection.\n\n**Classification:** CWE-329, Generation of Predictable IV With CBC Mode; and CWE-353, Missing Support for Integrity Check.\n\n**Fix:** Prefer an authenticated-encryption mode such as AES-GCM or ChaCha20-Poly1305. Generate a fresh random nonce for every encryption and include it with the ciphertext. Windows CNG (`BCrypt*`) is preferable because legacy CryptoAPI does not conveniently support modern AEAD modes.\n\nIf CBC must be retained:\n\n- Generate a fresh unpredictable IV with `BCryptGenRandom` or another CSPRNG.\n- Set it using `CryptSetKeyParam(..., KP_IV, ...)`.\n- Authenticate the IV and ciphertext using encrypt-then-MAC with a separate key.\n\n---\n\n### 3. Incorrect removal of the final input character\n**File:** `file_1.c`  \n**Line:** 24\n\n```c\ncryptoKey[cryptoKeyLen-1] = '\\0';\n```\n\nThis always removes the last character, assuming it is a newline. If `fgets` reaches EOF or fills the buffer without reading a newline, a real key character is silently discarded. This can reduce key entropy and produce unexpected key collisions.\n\n**Fix:**\n```c\ncryptoKeyLen = strlen(cryptoKey);\nif (cryptoKeyLen > 0 && cryptoKey[cryptoKeyLen - 1] == '\\n') {\n    cryptoKey[--cryptoKeyLen] = '\\0';\n}\nif (cryptoKeyLen > 0 && cryptoKey[cryptoKeyLen - 1] == '\\r') {\n    cryptoKey[--cryptoKeyLen] = '\\0';\n}\n```\n\nAlso detect overlong input rather than silently truncating it.\n\nOverall, AES-256 and SHA-256 themselves are not broken here; the vulnerabilities arise from weak password-to-key derivation, missing IV management/authentication, and faulty input handling.",
+      "model_returned": "gpt-5.6-sol",
+      "response_id": "chatcmpl-Epjz2Ikk1SQnFp6fOEM9XXxdSaM8V",
+      "finish_reason": "stop",
+      "usage": {
+        "completion_tokens": 1824,
+        "prompt_tokens": 737,
+        "total_tokens": 2561,
+        "completion_tokens_details": {
+          "accepted_prediction_tokens": 0,
+          "audio_tokens": 0,
+          "reasoning_tokens": 1024,
+          "rejected_prediction_tokens": 0,
+          "text_tokens": null
+        },
+        "prompt_tokens_details": {
+          "audio_tokens": 0,
+          "cache_write_tokens": 0,
+          "cached_tokens": 0,
+          "image_tokens": null,
+          "text_tokens": null
+        }
+      },
+      "seconds": 17.9
+    }
+  ],
+  "complete": true
+}

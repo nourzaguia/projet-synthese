@@ -1,0 +1,107 @@
+--- /Users/nourzaguia/verisec-project/verisec/programs/apps/sendmail/CVE-1999-0047/mime7to8/mime7to8_arr_three_chars_heavy_test_bad.c	2026-11-25 21:48:00
++++ /Users/nourzaguia/verisec-project/dataset/cases/V07/vulnerable/program.c	2026-11-25 21:53:58
+@@ -1,5 +1,4 @@
+-#include "../../../../../lib/stubs.h"
+-#include "../../../../../lib/base.h"
++#include "support.h"
+ 
+ #define MAXLINE BASE_SZ
+ 
+@@ -10,21 +9,21 @@
+   int c1, c2, c3;
+ 
+   fb = 0;
+-  while ((c1 = nondet_int ()) != EOF)
++  while ((c1 = input_int ()) != EOF)
+   {
+     if (isascii(c1) && isspace(c1))
+       continue;
+ 
+     do
+     {
+-      c2 = nondet_int ();
++      c2 = input_int ();
+     } while (isascii(c2) && isspace(c2));
+     if (c2 == EOF)
+       break;
+ 
+     do
+     {
+-      c3 = nondet_int ();
++      c3 = input_int ();
+     } while (isascii(c3) && isspace(c3));
+     if (c3 == EOF)
+       break;
+@@ -32,38 +31,32 @@
+     if (c1 == '=' || c2 == '=')
+       continue;
+ 
+-    /* BAD */
+     fbuf[fb] = c1;
+ 
+-    /* BAD */
+     if (fbuf[fb] == '\n')
+     {
+       fb--;
+       if (fb < 0)
+ 	fb = 0;
+-      else if (fbuf[fb] != '\r') 
++      else if (fbuf[fb] != '\r')
+ 	fb++;
+ 
+-      /* BAD */
+       fbuf[fb] = 0;
+       fb = 0;
+     }
+     else
+       fb++;
+ 
+-    /* BAD */
+     fbuf[fb] = c2;
+ 
+-    /* BAD */
+     if (fbuf[fb] == '\n')
+     {
+       fb--;
+       if (fb < 0)
+ 	fb = 0;
+-      else if (fbuf[fb] != '\r') 
++      else if (fbuf[fb] != '\r')
+ 	fb++;
+ 
+-      /* BAD */
+       fbuf[fb] = 0;
+       fb = 0;
+     }
+@@ -72,19 +65,16 @@
+ 
+     if (c3 == '=')
+       continue;
+-    /* BAD */
+     fbuf[fb] = c3;
+ 
+-    /* BAD */
+     if (fbuf[fb] == '\n')
+     {
+       fb--;
+       if (fb < 0)
+ 	fb = 0;
+-      else if (fbuf[fb] != '\r') 
++      else if (fbuf[fb] != '\r')
+ 	fb++;
+ 
+-      /* BAD */
+       fbuf[fb] = 0;
+       fb = 0;
+     }
+@@ -92,10 +82,8 @@
+       fb++;
+   }
+ 
+-  /* force out partial last line */
+   if (fb > 0)
+   {
+-    /* BAD */
+     fbuf[fb] = EOS;
+   }
+ 

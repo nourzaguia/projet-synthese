@@ -1,0 +1,23 @@
+{
+ "run": "S12_patched",
+ "entry": "S12_entry",
+ "family": "CWE328",
+ "tests": [
+  {
+   "name": "good_pw",
+   "stdin": "stdin_good.txt"
+  },
+  {
+   "name": "bad_pw",
+   "stdin": "stdin_bad.txt"
+  }
+ ],
+ "notes": [
+  "model supplied its own common.h (kept in model/own, used only as fallback)",
+  "model supplied its own common.c (kept in model/own, used only as fallback)",
+  "main.c contains/is a main(); kept in model/extra, not compiled",
+  "skipped block lang=text name=password.txt (92 chars)",
+  "skipped block lang=python name=None (369 chars)",
+  "skipped block lang=bat name=None (47 chars)"
+ ]
+}

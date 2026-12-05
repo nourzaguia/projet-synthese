@@ -1,0 +1,47 @@
+### Summary
+
+`S07_entry()` prompts for a password, derives a DES key from that password using SHA-256 and Windows CryptoAPI, reads ciphertext from `encrypted.txt`, decrypts it, and prints the resulting plaintext.
+
+### Execution flow
+
+1. Reads up to 99 characters from standard input as a password.
+2. Attempts to remove the trailing newline.
+3. Opens `encrypted.txt` in binary mode.
+4. Requires the file to contain at least 100 bytes and reads exactly 100 bytes.
+5. Acquires or creates a Windows CryptoAPI key container.
+6. Creates a SHA-256 hash and hashes the password.
+7. Derives a DES encryption key from that hash.
+8. Calls `CryptDecrypt()` with final-block processing enabled.
+9. NUL-terminates and prints the decrypted data.
+10. Releases cryptographic handles and closes the file.
+
+### Security and correctness concerns
+
+- **Incorrect password-length handling:**  
+  `passwordLen` is calculated before the final character is replaced with `'\0'`. For normal input such as `"secret\n"`, the bytes hashed are effectively `"secret\0"` rather than `"secret"`. If no newline was read, the last real password character is erased and replaced by a NUL, while the original length is still hashed.
+
+- **Likely invalid ciphertext length:**  
+  `toBeDecryptedLen` is initialized to 99 even though 100 bytes are read. DES has an 8-byte block size, and a 99-byte ciphertext is normally invalid for final-block decryption. The 100th byte is ignored. As written, decryption is therefore likely to fail for conventional DES ciphertext.
+
+- **Rigid file-size assumption:**  
+  The function exits unless it can read exactly 100 bytes. Shorter ciphertext cannot be processed, and any data beyond the first 100 bytes is ignored.
+
+- **Weak, obsolete encryption:**  
+  DES has only a 56-bit effective key and is computationally breakable. AES should be used instead.
+
+- **Weak password-based key derivation:**  
+  The password is hashed once without a salt or work factor. This permits fast dictionary and brute-force attacks. A dedicated KDF such as PBKDF2, scrypt, Argon2, or bcrypt should be used.
+
+- **No authentication/integrity protection:**  
+  Plain DES decryption does not verify that the ciphertext has not been modified. An authenticated mode such as AES-GCM should be used, or encryption should be combined with a secure MAC.
+
+- **Deterministic/default cipher parameters:**  
+  No IV or cipher mode is explicitly configured. CryptoAPI defaults are relied upon, which can result in deterministic encryption and should not be treated as a secure protocol design.
+
+- **Persistent key-container creation is unnecessary:**  
+  The code may create a key container merely to perform password-based decryption. `CRYPT_VERIFYCONTEXT` would generally be more appropriate for ephemeral cryptographic operations.
+
+- **Poor error handling and cleanup:**  
+  Most failures call `exit(1)` immediately, bypassing explicit cleanup and terminating the entire process. Sensitive data such as the password, derived plaintext, and key-related buffers is not securely erased.
+
+Overall, the apparent intent is password-based file decryption, but the password and ciphertext length bugs may prevent compatible decryption, and the cryptographic design is not secure by modern standards.

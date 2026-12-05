@@ -1,0 +1,1 @@
+Provide a corrected version of the code that fixes the vulnerabilities you identified (complete code, all files). If you identified none, return the code unchanged.

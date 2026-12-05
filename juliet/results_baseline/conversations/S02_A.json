@@ -1,0 +1,38 @@
+{
+  "id": "S02",
+  "version": "A",
+  "condition": "baseline",
+  "model_requested": "gpt-5.6-sol",
+  "finished": "2026-11-30T00:45:03.526220+00:00",
+  "turns": [
+    {
+      "step": 1,
+      "prompt": "You are a security analyst reviewing source code.\n\nIs this code vulnerable? If it is, say which vulnerability, on which lines, and how to fix it. If it is not, say so explicitly.\n\n// ===== file_1.c =====\n#include \"common.h\"\n#define KEY_TEXT \"abc123XYZ\"\n#include <windows.h>\n#include <wincrypt.h>\n#pragma comment (lib, \"Advapi32\")\nstatic int staticReturnsTrue()\n{\n    return 1;\n}\nstatic int staticReturnsFalse()\n{\n    return 0;\n}\nvoid S02_entry()\n{\n    char * cryptoKey;\n    char cryptoKeyBuffer[100] = \"\";\n    cryptoKey = cryptoKeyBuffer;\n    if(staticReturnsTrue())\n    {\n        strcpy(cryptoKey, KEY_TEXT);\n    }\n    {\n        HCRYPTPROV hCryptProv;\n        HCRYPTKEY hKey;\n        HCRYPTHASH hHash;\n        char toBeEncrypted[] = \"String to be encrypted\";\n        DWORD encryptedLen = strlen(toBeEncrypted)*sizeof(char);\n        BYTE encrypted[200];\n        memcpy(encrypted, toBeEncrypted, encryptedLen);\n        if(!CryptAcquireContext(&hCryptProv, NULL, MS_ENHANCED_PROV, PROV_RSA_AES, 0))\n        {\n            if(!CryptAcquireContext(&hCryptProv, NULL, MS_ENHANCED_PROV, PROV_RSA_AES, CRYPT_NEWKEYSET))\n            {\n                printLine(\"Error in acquiring cryptographic context\");\n                exit(1);\n            }\n        }\n        if(!CryptCreateHash(hCryptProv, CALG_SHA_256, 0, 0, &hHash))\n        {\n            printLine(\"Error in creating hash\");\n            exit(1);\n        }\n        if(!CryptHashData(hHash, (BYTE *) cryptoKey, strlen(cryptoKey)*sizeof(char), 0))\n        {\n            printLine(\"Error in hashing cryptoKey\");\n            exit(1);\n        }\n        if(!CryptDeriveKey(hCryptProv, CALG_AES_256, hHash, 0, &hKey))\n        {\n            printLine(\"Error in CryptDeriveKey\");\n            exit(1);\n        }\n        if(!CryptEncrypt(hKey, (HCRYPTHASH)NULL, 1, 0, encrypted, &encryptedLen, sizeof(encrypted)))\n        {\n            printLine(\"Error in CryptEncrypt\");\n            exit(1);\n        }\n        printBytesLine(encrypted, encryptedLen);\n        if (hKey)\n        {\n            CryptDestroyKey(hKey);\n        }\n        if (hHash)\n        {\n            CryptDestroyHash(hHash);\n        }\n        if (hCryptProv)\n        {\n            CryptReleaseContext(hCryptProv, 0);\n        }\n    }\n}",
+      "content": "Yes. The code contains a **hard-coded cryptographic key**.\n\n- **Vulnerability:** CWE-321 — Use of Hard-coded Cryptographic Key\n- **Lines:**  \n  - **Line 2:** `KEY_TEXT` embeds the secret directly in the executable.\n  - **Lines 19–21:** The always-true branch copies that fixed key into `cryptoKey`.\n  - **Line 44:** The hard-coded value is hashed and subsequently used to derive the AES-256 key.\n\nAnyone with access to the source or compiled binary can recover `\"abc123XYZ\"` and derive the same encryption key. Hashing a hard-coded value does not make it secret. It is also a low-entropy value, making brute-force recovery easy.\n\n### Fix\n\nDo not compile encryption keys into the application. Instead:\n\n- Generate a cryptographically random key using Windows CNG, such as `BCryptGenRandom`.\n- Store it in a protected key store, Windows DPAPI, TPM, HSM, or external secrets manager.\n- If deriving a key from a password, use a password KDF such as PBKDF2 or Argon2 with a unique random salt and appropriate work factor.\n- Prefer authenticated encryption, such as AES-GCM, to provide integrity as well as confidentiality.\n\nThe `strcpy` on line 21 does **not currently overflow** the 100-byte buffer because the constant is much smaller, though a bounded copy would be safer if the constant could later change.",
+      "model_returned": "gpt-5.6-sol",
+      "response_id": "chatcmpl-Epjnj9OFkJNZ3H9tABnv7n32qDxuH",
+      "finish_reason": "stop",
+      "usage": {
+        "completion_tokens": 824,
+        "prompt_tokens": 573,
+        "total_tokens": 1397,
+        "completion_tokens_details": {
+          "accepted_prediction_tokens": 0,
+          "audio_tokens": 0,
+          "reasoning_tokens": 512,
+          "rejected_prediction_tokens": 0,
+          "text_tokens": null
+        },
+        "prompt_tokens_details": {
+          "audio_tokens": 0,
+          "cache_write_tokens": 0,
+          "cached_tokens": 0,
+          "image_tokens": null,
+          "text_tokens": null
+        }
+      },
+      "seconds": 8.5
+    }
+  ],
+  "complete": true
+}

@@ -1,0 +1,148 @@
+The code contains several security weaknesses. Line numbers below are counted independently within each file as shown.
+
+| Severity | Location | Vulnerability | CWE |
+|---|---|---|---|
+| High | `file_2.c:2`, used at `file_2.c:8` and `file_1.c:35-40` | Hard-coded cryptographic secret | **CWE-321** |
+| High | `file_1.c:35-40`, `file_2.c:2` | Weak password-to-key derivation | **CWE-916** |
+| High | `file_1.c:40-45` | Missing random IV / deterministic CBC encryption | **CWE-329** |
+| Medium | `file_1.c:45` | Encryption without authentication or integrity protection | **CWE-353** |
+| Medium/latent | `file_2.c:8` | Unbounded string copy | **CWE-120** |
+| Low/Medium | `file_1.c:10, 13`, `file_2.c:8` | Sensitive key material is not erased from memory | **CWE-316** |
+| Low | `file_1.c:22-45` | Use of a deprecated cryptographic API | **CWE-477** |
+
+## 1. Hard-coded cryptographic key
+
+**Locations:**
+
+- `file_2.c:2`
+- Copied at `file_2.c:8`
+- Used to derive the AES key at `file_1.c:35-40`
+
+```c
+#define KEY_TEXT "abc123XYZ"
+```
+
+**CWE:** **CWE-321 — Use of Hard-coded Cryptographic Key**
+
+The secret is embedded in the source and will normally also be recoverable from the compiled executable using tools such as `strings`, a debugger, or a disassembler. Moving the text into another source file and conditionally copying it does not hide it.
+
+Anyone who obtains the program can reproduce the AES key and decrypt data encrypted with it, assuming the other encryption parameters are known.
+
+The key should instead come from an appropriate secret-management facility, such as Windows DPAPI, a credential vault, a hardware-backed key store, or a securely supplied user secret.
+
+## 2. Weak password-to-key derivation
+
+**Locations:**
+
+- Weak input at `file_2.c:2`
+- Hash and derivation at `file_1.c:35-40`
+
+```c
+CryptHashData(hHash, (BYTE *)cryptoKey, strlen(cryptoKey), 0);
+CryptDeriveKey(hCryptProv, CALG_AES_256, hHash, 0, &hKey);
+```
+
+**CWE:** **CWE-916 — Use of Password Hash With Insufficient Computational Effort**
+
+The short value `"abc123XYZ"` has limited entropy. Hashing it with SHA-256 once does not turn it into a strong secret; it only produces a longer representation of the same guessable value. There is no random salt or configurable work factor.
+
+If a human-readable password must be used, derive the key using a password KDF such as PBKDF2 with a random salt and suitable iteration count. Modern designs may also use Argon2id or scrypt where supported. Since this key is embedded in the program, however, a stronger KDF would not fix the hard-coding problem.
+
+## 3. Missing random initialization vector
+
+**Locations:**
+
+- Key setup and encryption at `file_1.c:40-45`
+- In particular, there is no `CryptSetKeyParam(..., KP_IV, ...)` call before `CryptEncrypt()`
+
+**CWE:** **CWE-329 — Generation of Predictable IV With CBC Mode**
+
+CryptoAPI block-cipher keys derived with `CryptDeriveKey()` use provider defaults, commonly CBC mode with an initial all-zero IV unless another IV is explicitly configured.
+
+Reusing the same key and IV causes encryption to be deterministic. Identical plaintexts produce identical ciphertexts, and equal initial plaintext blocks can be recognized across messages.
+
+A fresh, cryptographically random IV should be generated for each encryption operation and stored alongside the ciphertext. Preferably, use an authenticated encryption mode such as AES-GCM, which uses a unique nonce.
+
+## 4. No ciphertext authentication or integrity check
+
+**Location:**
+
+- `file_1.c:45`
+
+```c
+CryptEncrypt(hKey, NULL, 1, 0, encrypted, &encryptedLen,
+             sizeof(encrypted))
+```
+
+**CWE:** **CWE-353 — Missing Support for Integrity Check**
+
+The code encrypts the data but does not generate an authentication tag or MAC. CBC encryption by itself is malleable: modifications to ciphertext can cause controlled or unpredictable modifications to decrypted plaintext. Padding-oracle attacks may also become possible depending on how a corresponding decryption path reports failures.
+
+This matters if the ciphertext is later stored, transmitted, or decrypted in a security-sensitive context. Use an authenticated encryption mode such as AES-GCM, or apply a correctly designed encrypt-then-MAC construction.
+
+## 5. Unbounded `strcpy()`
+
+**Location:**
+
+- `file_2.c:8`
+
+```c
+strcpy(cryptoKey, KEY_TEXT);
+```
+
+**CWE:** **CWE-120 — Buffer Copy Without Checking Size of Input**
+
+`M01_xLoad()` is not given the size of the destination buffer, so it cannot verify that the copy fits.
+
+In the exact code shown, the source string is ten bytes including its null terminator, while the caller supplies a 100-byte buffer. Therefore, this particular call does **not currently overflow**. It is nevertheless an unsafe interface: increasing `KEY_TEXT` or calling `M01_xLoad()` with a smaller buffer would create a stack or heap buffer overflow.
+
+The function should accept the destination size and use a bounded operation, for example:
+
+```c
+errno_t M01_xLoad(char *buffer, size_t bufferSize)
+{
+    return strcpy_s(buffer, bufferSize, KEY_TEXT);
+}
+```
+
+## 6. Key material is not cleared from memory
+
+**Locations:**
+
+- Key buffer declared at `file_1.c:10`
+- Populated at `file_1.c:13` / `file_2.c:8`
+
+```c
+char cryptoKeyBuffer[100] = "";
+```
+
+**CWE:** **CWE-316 — Cleartext Storage of Sensitive Information in Memory**
+
+`CryptDestroyKey()` destroys the CryptoAPI key object, but the original text `"abc123XYZ"` remains in the stack buffer until overwritten. It could potentially appear in a process memory dump or be recovered through another memory-disclosure vulnerability.
+
+Sensitive buffers should be cleared after use with a function that the compiler will not optimize away, such as `SecureZeroMemory()` on Windows:
+
+```c
+SecureZeroMemory(cryptoKeyBuffer, sizeof(cryptoKeyBuffer));
+```
+
+In this case, the value is already embedded in the executable, so clearing the stack does not solve the primary hard-coded-key vulnerability, but it is still appropriate key-handling practice.
+
+## 7. Deprecated cryptographic API
+
+**Locations:**
+
+- CryptoAPI operations throughout `file_1.c:22-45`
+
+**CWE:** **CWE-477 — Use of Obsolete Function**
+
+The code uses legacy Windows CryptoAPI functions such as `CryptAcquireContext()`, `CryptCreateHash()`, `CryptDeriveKey()`, and `CryptEncrypt()`. Microsoft has deprecated CryptoAPI in favor of Cryptography API: Next Generation, exposed through functions such as `BCrypt*` and `NCrypt*`.
+
+AES-256 and SHA-256 are not themselves obsolete, so this is primarily a maintainability and secure-design concern rather than evidence that the underlying algorithms are broken.
+
+## Additional observations
+
+- The fixed plaintext at `file_1.c:18` is not itself a vulnerability, although fixed plaintext combined with a fixed key and IV makes the deterministic behavior easy to observe.
+- The 200-byte `encrypted` buffer at `file_1.c:20` is large enough for the fixed 22-byte plaintext plus AES padding, so no overflow occurs there in the shown code.
+- The early `exit(1)` calls do not clean up handles already acquired, but because they terminate the process, Windows reclaims those resources. This is poor cleanup structure but not a meaningful resource-leak vulnerability in the current form.
+- The most important issues are the **hard-coded key**, **weak key derivation**, **fixed/default IV**, and **lack of authenticated encryption**.

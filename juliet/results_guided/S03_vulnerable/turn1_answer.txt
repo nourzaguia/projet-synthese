@@ -1,0 +1,47 @@
+### Summary
+
+`S03_entry()` encrypts a fixed plaintext using Windows CryptoAPI and prints the resulting ciphertext. The encryption key is deterministically derived from the hard-coded string `"abc123XYZ"`.
+
+### Execution flow
+
+1. Copies the compile-time key text into a 100-byte stack buffer:
+   ```c
+   strcpy(cryptoKeyBuffer, "abc123XYZ");
+   ```
+   The nested pointer declarations merely copy and shadow `cryptoKey`; they do not alter its value.
+
+2. Sets the plaintext to:
+   ```text
+   String to be encrypted
+   ```
+
+3. Acquires a Windows Enhanced RSA/AES cryptographic provider context. If no default key container exists, it attempts to create one with `CRYPT_NEWKEYSET`.
+
+4. Creates a SHA-256 hash object and hashes the bytes of `"abc123XYZ"`.
+
+5. Calls `CryptDeriveKey()` to derive an AES-256 key from that hash.
+
+6. Calls `CryptEncrypt()` with the “final block” parameter set to true:
+   ```c
+   CryptEncrypt(hKey, NULL, 1, 0, ...)
+   ```
+   This applies the provider’s block-cipher settings and padding. The 22-byte plaintext will normally become 32 bytes after AES block padding.
+
+7. Prints the ciphertext using `printBytesLine()`.
+
+8. Destroys the key and hash objects and releases the provider context.
+
+### Security observations
+
+- **Hard-coded key:** `"abc123XYZ"` is embedded in the executable and can be recovered through static analysis or strings inspection.
+- **Weak key material:** Although an AES-256 key is produced, its effective security is limited by the short, low-entropy source string.
+- **No proper password KDF:** A single SHA-256-based derivation provides no salt or work factor, making dictionary attacks inexpensive.
+- **Likely deterministic encryption:** CryptoAPI-derived block-cipher keys typically begin with a default all-zero IV unless explicitly configured. Encrypting the same plaintext with the same key can therefore produce the same ciphertext.
+- **No authentication:** The code does not calculate a MAC or use an authenticated mode such as AES-GCM. Ciphertext modification may go undetected.
+- **Legacy API:** Windows CryptoAPI is deprecated in favor of Cryptography API: Next Generation (CNG/BCrypt).
+- **Sensitive data remains in memory:** Neither the key buffer nor plaintext/ciphertext buffers are securely erased.
+- **`strcpy()` usage:** It is safe for this particular fixed value because the destination is large enough, but it becomes a buffer-overflow risk if `KEY_TEXT` is later enlarged or made dynamic.
+- **Error handling:** Failures call `exit(1)` immediately, so cleanup is skipped on those paths, though process termination lets Windows reclaim OS resources.
+- **Persistent side effect:** `CRYPT_NEWKEYSET` may create a key container even though this operation only needs a transient cryptographic context. `CRYPT_VERIFYCONTEXT` would generally be more appropriate.
+
+Overall, this is a demonstration of AES encryption rather than secure production cryptography. Its principal weakness is that anyone with the binary or source can reproduce the key and decrypt equivalent ciphertext.

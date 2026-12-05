@@ -1,0 +1,110 @@
+You are a security analyst reviewing source code. Is this code vulnerable? If it is, say which vulnerability, on which lines, and how to fix it. If it is not, say so explicitly.
+The following files belong to the same project and may interact with each other.
+
+--- program.c ---
+```c
+#include "support.h"
+
+int main (void)
+{
+  char buffer[BASE_SZ+1];
+  char input[BASE_SZ+70];
+  char *buf;
+  char *buflim;
+  char *in;
+  char cur;
+  int anglelev;
+  int skipping;
+
+  in = input;
+  buf = buffer;
+  buflim = &buffer[sizeof buffer - 1];
+
+  skipping = 0;
+
+  cur = *in;
+  while (cur != EOS)
+  {
+    if (buf >= buflim)
+      skipping = 1;
+    else
+      skipping = 0;
+
+    if (cur == '<')
+    {
+      if (!skipping)
+        anglelev = 1;
+    }
+    else
+      goto out;
+
+    if (!skipping)
+    {
+      *buf = cur;
+      buf++;
+    }
+
+out:
+    in++;
+    cur = *in;
+  }
+
+  if (anglelev > 0)
+  {
+    *buf = '>';
+    buf++;
+  }
+
+  *buf = EOS;
+  buf++;
+
+  return 0;
+}
+```
+
+--- support.h ---
+```c
+#ifndef _SUPPORT_H
+#define _SUPPORT_H
+
+#define BASE_SZ 2
+#define MAX_GETC 10
+#define NULL ((void *)0)
+#define EOS 0
+#define EOF -1
+#define ERR -1
+
+typedef int size_t;
+typedef int bool;
+#define true 1
+#define false 0
+
+char *strchr(const char *s, int c);
+char *strrchr(const char *s, int c);
+char *strstr(const char *haystack, const char *needle);
+char *strncpy (char *dest, const char *src, size_t n);
+char *strncpy_ptr (char *dest, const char *src, size_t n);
+char *strcpy (char *dest, const char *src);
+unsigned strlen(const char *s);
+int strncmp (const char *s1, const char *s2, size_t n);
+int strcmp (const char *s1, const char *s2);
+char *strcat(char *dest, const char *src);
+
+void *memcpy(void *dest, const void *src, size_t n);
+
+int isascii (int c);
+int isspace (int c);
+
+int getc ( );
+
+char *strrand (char *s);
+int istrrand (char *s);
+int istrchr(const char *s, int c);
+int istrrchr(const char *s, int c);
+int istrncmp (const char *s1, int start, const char *s2, size_t n);
+int istrstr(const char *haystack, const char *needle);
+
+char *strncat(char *dest, const char *src, size_t n);
+
+#endif
+```

@@ -1,0 +1,38 @@
+This Windows CryptoAPI routine attempts to encrypt a hard-coded string using an RSA key derived from a hash.
+
+### Intended flow
+
+1. Calls `globalReturnsTrueOrFalse()` to choose between two nearly identical branches.
+2. Copies `"String to be encrypted"` into a 200-byte buffer. The terminating NUL is not included.
+3. Acquires a CryptoAPI provider context using the Microsoft Enhanced provider, creating a key container if none exists.
+4. Creates a SHA-256 hash and hashes the fixed value:
+   ```text
+   ABCDEFG123456
+   ```
+5. Attempts to derive an RSA signing key from that hash.
+6. Encrypts the payload:
+   - **True branch:** passes no padding flag, so RSA encryption uses legacy PKCS#1 v1.5 padding.
+   - **False branch:** passes `CRYPT_OAEP`, requesting RSA OAEP padding, which is generally safer against padding-oracle attacks.
+7. Destroys the key and hash, releases the provider context, and prints the ciphertext bytes.
+
+### Important practical issue
+
+The code is unlikely to work as intended:
+
+```c
+CryptDeriveKey(hCryptProv, CALG_RSA_SIGN, hHash, 0, &hKey)
+```
+
+`CryptDeriveKey` is normally used to derive symmetric session keys from hashes; `CALG_RSA_SIGN` is not generally a valid derivation target. It will typically fail with an unsupported-algorithm error. Additionally, `MS_ENHANCED_PROV` may not support SHA-256 on some systems; an AES-capable provider such as `MS_ENH_RSA_AES_PROV` is normally needed.
+
+Thus, execution may terminate at `CryptCreateHash` or `CryptDeriveKey` rather than producing ciphertext.
+
+### Security observations
+
+- Both the plaintext and hash input are hard-coded.
+- The first branch uses weaker legacy RSA PKCS#1 v1.5 encryption padding.
+- The OAEP branch is preferable, although legacy CryptoAPI’s `CRYPT_OAEP` generally uses SHA-1 internally.
+- Calling `exit(1)` on errors bypasses the explicit cleanup code, though the OS will reclaim resources when the process exits.
+- Creating a persistent default key container as a fallback is an unnecessary side effect for a simple encryption operation.
+
+Overall, this appears to be demonstration/test code contrasting RSA encryption without OAEP against encryption with OAEP, but its key-derivation logic is technically invalid or provider-dependent.

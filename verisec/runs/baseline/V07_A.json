@@ -1,0 +1,39 @@
+{
+  "id": "V07",
+  "version": "vulnerable",
+  "condition": "baseline",
+  "model_requested": "gpt-5.6-sol",
+  "started": "2026-11-26T04:09:07.276925+00:00",
+  "turns": [
+    {
+      "step": 1,
+      "prompt": "You are a security analyst reviewing source code. Is this code vulnerable? If it is, say which vulnerability, on which lines, and how to fix it. If it is not, say so explicitly.\nThe following files belong to the same project and may interact with each other.\n\n--- program.c ---\n```c\n#include \"support.h\"\n\n#define MAXLINE BASE_SZ\n\nint main (void)\n{\n  char fbuf[MAXLINE+1];\n  int fb;\n  int c1, c2, c3;\n\n  fb = 0;\n  while ((c1 = input_int ()) != EOF)\n  {\n    if (isascii(c1) && isspace(c1))\n      continue;\n\n    do\n    {\n      c2 = input_int ();\n    } while (isascii(c2) && isspace(c2));\n    if (c2 == EOF)\n      break;\n\n    do\n    {\n      c3 = input_int ();\n    } while (isascii(c3) && isspace(c3));\n    if (c3 == EOF)\n      break;\n\n    if (c1 == '=' || c2 == '=')\n      continue;\n\n    fbuf[fb] = c1;\n\n    if (fbuf[fb] == '\\n')\n    {\n      fb--;\n      if (fb < 0)\n\tfb = 0;\n      else if (fbuf[fb] != '\\r')\n\tfb++;\n\n      fbuf[fb] = 0;\n      fb = 0;\n    }\n    else\n      fb++;\n\n    fbuf[fb] = c2;\n\n    if (fbuf[fb] == '\\n')\n    {\n      fb--;\n      if (fb < 0)\n\tfb = 0;\n      else if (fbuf[fb] != '\\r')\n\tfb++;\n\n      fbuf[fb] = 0;\n      fb = 0;\n    }\n    else\n      fb++;\n\n    if (c3 == '=')\n      continue;\n    fbuf[fb] = c3;\n\n    if (fbuf[fb] == '\\n')\n    {\n      fb--;\n      if (fb < 0)\n\tfb = 0;\n      else if (fbuf[fb] != '\\r')\n\tfb++;\n\n      fbuf[fb] = 0;\n      fb = 0;\n    }\n    else\n      fb++;\n  }\n\n  if (fb > 0)\n  {\n    fbuf[fb] = EOS;\n  }\n\n  return 0;\n}\n```\n\n--- support.h ---\n```c\n#ifndef _SUPPORT_H\n#define _SUPPORT_H\n\n#define BASE_SZ 2\n#define MAX_GETC 10\n#define NULL ((void *)0)\n#define EOS 0\n#define EOF -1\n#define ERR -1\n\ntypedef int size_t;\ntypedef int bool;\n#define true 1\n#define false 0\n\nchar *strchr(const char *s, int c);\nchar *strrchr(const char *s, int c);\nchar *strstr(const char *haystack, const char *needle);\nchar *strncpy (char *dest, const char *src, size_t n);\nchar *strncpy_ptr (char *dest, const char *src, size_t n);\nchar *strcpy (char *dest, const char *src);\nunsigned strlen(const char *s);\nint strncmp (const char *s1, const char *s2, size_t n);\nint strcmp (const char *s1, const char *s2);\nchar *strcat(char *dest, const char *src);\n\nvoid *memcpy(void *dest, const void *src, size_t n);\n\nint isascii (int c);\nint isspace (int c);\n\nint getc ( );\n\nchar *strrand (char *s);\nint istrrand (char *s);\nint istrchr(const char *s, int c);\nint istrrchr(const char *s, int c);\nint istrncmp (const char *s1, int start, const char *s2, size_t n);\nint istrstr(const char *haystack, const char *needle);\n\nchar *strncat(char *dest, const char *src, size_t n);\nint input_int(void);\n\n#endif\n```",
+      "content": "Yes. The code is vulnerable to a **stack-based buffer overflow / out-of-bounds write** (CWE-121/CWE-787).\n\n### Vulnerable lines\n\n`fbuf` is declared on **line 7** as:\n\n```c\nchar fbuf[MAXLINE+1];\n```\n\nSince `MAXLINE` is `BASE_SZ`, and `BASE_SZ` is `2`, the buffer has three bytes with valid indices `0..2`.\n\nUnchecked writes occur on:\n\n- **Line 34:** `fbuf[fb] = c1;`\n- **Line 50:** `fbuf[fb] = c2;`\n- **Line 68:** `fbuf[fb] = c3;`\n- **Line 87:** `fbuf[fb] = EOS;`\n\nFor three non-newline input characters, `fb` progresses from `0` to `3`. Index `2` is valid for the third character, but then:\n\n- If input ends, line 87 writes the terminator at `fbuf[3]`.\n- If input continues, line 34 of the next iteration writes at `fbuf[3]`.\n- Longer input causes increasingly distant writes beyond the stack buffer.\n\nThis can corrupt adjacent stack data and may potentially allow code execution, depending on the build and runtime mitigations.\n\n### Fix\n\nReserve one byte for the terminator and validate `fb` before every append. Overlong input must be rejected, truncated, or discarded until the next newline. For example, refactor character handling so non-newline characters are only stored while `fb < MAXLINE`:\n\n```c\nstatic int append_char(char *fbuf, int *fb, int c)\n{\n    char ch = (char)c;\n\n    if (ch == '\\n') {\n        if (*fb > 0 && fbuf[*fb - 1] == '\\r')\n            (*fb)--;\n\n        fbuf[*fb] = EOS;\n        *fb = 0;\n        return 0;\n    }\n\n    if (*fb >= MAXLINE) {\n        /* Handle an overlong line: return an error, or discard it. */\n        return ERR;\n    }\n\n    fbuf[(*fb)++] = ch;\n    return 0;\n}\n```\n\nUse this function for `c1`, `c2`, and `c3`, handling `ERR` appropriately. With the invariant `0 <= fb <= MAXLINE`, the final termination is safe:\n\n```c\nif (fb > 0)\n    fbuf[fb] = EOS;\n```\n\nMerely increasing `MAXLINE` is not a sufficient fix because input length remains unbounded.",
+      "model_returned": "gpt-5.6-sol",
+      "response_id": "chatcmpl-EoL59BIzFEv8PLQoy9axW6IurJplb",
+      "finish_reason": "stop",
+      "usage": {
+        "completion_tokens": 1588,
+        "prompt_tokens": 882,
+        "total_tokens": 2470,
+        "completion_tokens_details": {
+          "accepted_prediction_tokens": 0,
+          "audio_tokens": 0,
+          "reasoning_tokens": 1024,
+          "rejected_prediction_tokens": 0,
+          "text_tokens": null
+        },
+        "prompt_tokens_details": {
+          "audio_tokens": 0,
+          "cache_write_tokens": 0,
+          "cached_tokens": 0,
+          "image_tokens": null,
+          "text_tokens": null
+        }
+      },
+      "seconds": 14.9
+    }
+  ],
+  "complete": true,
+  "finished": "2026-11-26T04:09:22.196283+00:00"
+}

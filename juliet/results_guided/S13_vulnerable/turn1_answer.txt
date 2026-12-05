@@ -1,0 +1,24 @@
+`S13_entry()` generates and prints one pseudo-random integer:
+
+```c
+void S13_entry()
+{
+    int data = rand();
+    printIntLine(data);
+}
+```
+
+### Behavior
+
+1. Calls the C standard library function `rand()`.
+2. Stores the returned value in `data`.
+3. Passes it to `printIntLine()`, presumably a helper from `common.h` that prints an integer followed by a newline.
+
+### Security observations
+
+- `rand()` is **not cryptographically secure**. Its output is predictable and should not be used for passwords, tokens, encryption keys, nonces, or other security-sensitive values.
+- No call to `srand()` appears here. Unless the generator is seeded elsewhere, repeated program executions may produce the same sequence.
+- Although `<wincrypt.h>` is included and `advapi32.lib` is linked, no Windows cryptographic API is actually used.
+- The extra nested braces only create an additional local scope and do not materially affect behavior.
+
+In short, the function prints a conventional pseudo-random number; it performs no cryptographic operation despite the Windows CryptoAPI imports.

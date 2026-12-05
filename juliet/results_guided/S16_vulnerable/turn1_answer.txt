@@ -1,0 +1,43 @@
+This Windows CryptoAPI function attempts to encrypt a fixed string using key material derived from a fixed input, then prints the resulting bytes.
+
+### Intended flow
+
+1. Copies `"String to be encrypted"` into a 200-byte buffer.
+2. Acquires a CryptoAPI provider context using the Microsoft Enhanced RSA provider:
+   - First opens the default key container.
+   - If that fails, attempts to create it with `CRYPT_NEWKEYSET`.
+3. Creates a SHA-256 hash object.
+4. Hashes the hard-coded value `"ABCDEFG123456"`.
+5. Attempts to derive a key from that hash.
+6. Encrypts the payload in place with `CryptEncrypt`; `payloadLen` is updated to the ciphertext length.
+7. Destroys the key/hash, releases the provider context, and prints the encrypted bytes.
+
+### Important implementation issue
+
+The call:
+
+```c
+CryptDeriveKey(hCryptProv, CALG_RSA_SIGN, hHash, 0, &hKey)
+```
+
+is likely invalid. `CryptDeriveKey` is normally used to derive a symmetric session key, such as an AES, RC4, or 3DES key. `CALG_RSA_SIGN` identifies an RSA signature-key algorithm, not a derivable symmetric encryption algorithm. A typical CryptoAPI provider will reject this call, so the program will print:
+
+```text
+Error in CryptDeriveKey
+```
+
+and terminate.
+
+There is another compatibility issue: `MS_ENHANCED_PROV` with `PROV_RSA_FULL` may not support `CALG_SHA_256` on some Windows/provider versions. In that case, `CryptCreateHash` fails before key derivation. SHA-256 is more reliably available through an RSA/AES provider such as `MS_ENH_RSA_AES_PROV` with `PROV_RSA_AES`.
+
+### Security observations
+
+- Both the plaintext and key input are hard-coded.
+- If a valid symmetric algorithm were substituted, deriving the encryption key from the fixed, low-entropy string would make the key predictable.
+- No random salt or initialization vector is explicitly used.
+- No authentication or integrity check is provided, so this is not authenticated encryption.
+- Errors call `exit(1)` immediately, bypassing the cleanup code and leaking CryptoAPI handles until process termination.
+- The plaintext is copied without a null terminator, but that is acceptable here because encryption uses the explicit `payloadLen`.
+- The 200-byte output buffer is sufficient for this particular short payload, and `CryptEncrypt` receives its full capacity.
+
+In short, the code is an attempted CryptoAPI encryption demonstration, but as written it will normally fail because it tries to derive an RSA signing key with `CryptDeriveKey`.

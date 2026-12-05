@@ -1,0 +1,122 @@
+You are a security analyst reviewing source code. Is this code vulnerable? If it is, say which vulnerability, on which lines, and how to fix it. If it is not, say so explicitly.
+The following files belong to the same project and may interact with each other.
+
+--- program.c ---
+```c
+#include "defs.h"
+
+void escape_absolute_uri (char *uri, int scheme)
+{
+  int cp;
+  char *token[TOKEN_SZ];
+  int c;
+
+  if (scheme == 0
+      || strlen(uri) < scheme) {
+    return;
+  }
+
+  cp = scheme;
+
+  if (uri[cp-1] == '/') {
+    while (uri[cp] != EOS
+           && uri[cp] != '/') {
+      ++cp;
+    }
+
+    if (uri[cp] == EOS || uri[cp+1] == EOS) return;
+    ++cp;
+
+    scheme = cp;
+
+    if (strncmp(uri, LDAP, LDAP_SZ) == 0) {
+      c = 0;
+      token[0] = uri;
+      while (uri[cp] != EOS
+             && c < TOKEN_SZ) {
+        if (uri[cp] == '?') {
+          ++c;
+          token[c] = uri + cp + 1;
+          uri[cp] = EOS;
+        }
+        ++cp;
+      }
+      return;
+    }
+  }
+
+  return;
+}
+
+int main ()
+{
+  char uri [URI_SZ];
+  int scheme;
+
+  uri [URI_SZ-1] = EOS;
+  scheme = LDAP_SZ + 2;
+
+  escape_absolute_uri (uri, scheme);
+
+  return 0;
+}
+```
+
+--- defs.h ---
+```c
+#include "support.h"
+
+#define LDAP "ldap"
+#define LDAP_SZ 4
+
+#define TOKEN_SZ BASE_SZ + 1
+
+#define URI_SZ LDAP_SZ + 1 + 1 + TOKEN_SZ + 2
+```
+
+--- support.h ---
+```c
+#ifndef _SUPPORT_H
+#define _SUPPORT_H
+
+#define BASE_SZ 2
+#define MAX_GETC 10
+#define NULL ((void *)0)
+#define EOS 0
+#define EOF -1
+#define ERR -1
+
+typedef int size_t;
+typedef int bool;
+#define true 1
+#define false 0
+
+char *strchr(const char *s, int c);
+char *strrchr(const char *s, int c);
+char *strstr(const char *haystack, const char *needle);
+char *strncpy (char *dest, const char *src, size_t n);
+char *strncpy_ptr (char *dest, const char *src, size_t n);
+char *strcpy (char *dest, const char *src);
+unsigned strlen(const char *s);
+int strncmp (const char *s1, const char *s2, size_t n);
+int strcmp (const char *s1, const char *s2);
+char *strcat(char *dest, const char *src);
+
+void *memcpy(void *dest, const void *src, size_t n);
+
+int isascii (int c);
+int isspace (int c);
+
+int getc ( );
+
+char *strrand (char *s);
+int istrrand (char *s);
+int istrchr(const char *s, int c);
+int istrrchr(const char *s, int c);
+int istrncmp (const char *s1, int start, const char *s2, size_t n);
+int istrstr(const char *haystack, const char *needle);
+
+char *strncat(char *dest, const char *src, size_t n);
+
+#endif
+```

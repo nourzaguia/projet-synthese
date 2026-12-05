@@ -1,0 +1,34 @@
+Line numbers below refer to the files exactly as shown.
+
+## Findings
+
+| Severity | Location | CWE | Finding |
+|---|---|---|---|
+| High | `file_1.c:2`, used at `file_1.c:12–13` and `file_5.c:28–38` | **CWE-321: Use of Hard-coded Cryptographic Key** | The encryption secret is compiled into the program as `"abc123XYZ"`. Anyone with source or binary access can recover it and decrypt data encrypted with the same scheme. CWE-798 is also a broader related classification. |
+| High | `file_1.c:2`; `file_5.c:23–33` | **CWE-326: Inadequate Encryption Strength** | Although AES-256 is requested, the effective security is limited by the short, low-entropy key string. `"abc123XYZ"` is susceptible to dictionary or brute-force guessing; AES-256 does not compensate for a weak source secret. |
+| Medium | `file_5.c:23–33` | **CWE-916: Use of Password Hash With Insufficient Computational Effort** | The key string is hashed once with SHA-256 and passed to `CryptDeriveKey`. There is no random salt, iteration count, or memory-hard password KDF. If the secret is password-like, attackers can test guesses very quickly. PBKDF2, scrypt, or Argon2 should be used for password-derived keys. |
+| High/Medium | `file_5.c:33–38` | **CWE-329: Not Using a Random IV with CBC Mode** | The code does not configure or generate an IV. With the normal CryptoAPI defaults, the derived block-cipher key uses CBC mode with an all-zero IV. Reusing the same key and IV makes encryption deterministic and leaks whether messages or initial plaintext blocks are equal. |
+| Medium | `file_5.c:38` | **CWE-353: Missing Support for Integrity Check** | `CryptEncrypt` provides encryption but no authentication tag or MAC. CBC ciphertext can be modified without reliable detection, potentially allowing malleability or padding-oracle attacks in a corresponding decryption path. An authenticated mode such as AES-GCM should be used. |
+| Low/Medium | `file_1.c:10–14` | **CWE-316: Cleartext Storage of Sensitive Information in Memory** | The cleartext key remains in `cryptoKeyBuffer` after use and is never securely erased. Sensitive buffers should be cleared with a function the compiler will not optimize away, such as `SecureZeroMemory`. |
+| Low | `file_5.c:23–41`, especially `26`, `30`, `36`, and `41` | **CWE-404: Improper Resource Shutdown or Release** | Error paths call `exit(1)` without destroying handles already created. For example, failure at line 30 leaks the provider and hash handles until process termination. The OS will normally recover them because the whole process exits, so the practical impact here is limited, but structured cleanup is preferable. |
+
+## Additional observations
+
+### `strcpy` is unsafe in general, but not currently overflowing
+
+- **Location:** `file_1.c:12`
+- **Potential CWE:** CWE-120, Buffer Copy without Checking Size of Input
+
+The destination is 100 bytes and the fixed source is only 10 bytes including its null terminator, so there is **no buffer overflow with the code as currently written**. However, `strcpy` provides no bound checking and could become vulnerable if `KEY_TEXT` is enlarged or replaced with external input. A bounded copy or direct array initialization would be safer.
+
+### Persistent provider context
+
+- **Location:** `file_5.c:15–21`
+
+The code may create a default persistent key container using `CRYPT_NEWKEYSET`, even though only an ephemeral symmetric operation is needed. This is unnecessary and may leave a persistent container behind. `CRYPT_VERIFYCONTEXT` is generally more appropriate when persistent private keys are not required.
+
+### Files with no independent vulnerability
+
+- `file_2.c`, `file_3.c`, and `file_4.c` only forward the key pointer.
+- They do not introduce a separate memory-safety issue, but they propagate the hard-coded secret to the vulnerable cryptographic use.
+- The `memcpy` at `file_5.c:14` is currently size-safe because the fixed plaintext is much smaller than the 200-byte destination.

@@ -1,0 +1,48 @@
+### Summary
+
+`S02_entry()` encrypts the fixed plaintext `"String to be encrypted"` using Windows CryptoAPI and an AES-256 key deterministically derived from the hard-coded string `"abc123XYZ"`. It then prints the ciphertext as bytes.
+
+### Execution flow
+
+1. Allocates a 100-byte key buffer.
+2. `staticReturnsTrue()` always returns `1`, so the code copies:
+   ```c
+   "abc123XYZ"
+   ```
+   into that buffer. `staticReturnsFalse()` is unused.
+3. Acquires a Microsoft Enhanced RSA/AES cryptographic provider context. If no default key container exists, it attempts to create one.
+4. Creates a SHA-256 hash object.
+5. Hashes the hard-coded key string.
+6. Calls `CryptDeriveKey()` to derive an AES-256 key from that hash.
+7. Copies the 22-byte plaintext into a 200-byte output buffer.
+8. Encrypts it with `CryptEncrypt()`. Because the final-block flag is set, padding is added; the result will normally be 32 bytes.
+9. Prints the encrypted bytes.
+10. Destroys the key and hash objects and releases the provider context.
+
+### Security observations
+
+- **Hard-coded cryptographic key:**  
+  `KEY_TEXT` is embedded directly in the executable. Anyone with access to the source or binary can recover it and decrypt data encrypted with it. This is the primary vulnerability, commonly classified as **CWE-321: Use of Hard-coded Cryptographic Key**.
+
+- **Weak password-based derivation:**  
+  The short, low-entropy string is hashed once and passed to `CryptDeriveKey()`. There is no random salt or intentionally expensive password KDF such as PBKDF2, scrypt, or Argon2, making offline guessing inexpensive.
+
+- **Deterministic encryption:**  
+  No IV is explicitly generated or configured. With the provider defaults, AES is typically used in CBC mode with an initial zero IV for a newly derived key. Therefore, the same key and plaintext will generally produce the same ciphertext, revealing repeated messages.
+
+- **No authentication:**  
+  The code performs encryption only. It does not use an authenticated mode or MAC, so ciphertext modification may go undetected.
+
+- **Legacy API:**  
+  Windows CryptoAPI is deprecated for new development; Microsoft recommends CNG (`BCrypt*` / `NCrypt*`) APIs.
+
+- **Unnecessary persistent key-container access:**  
+  The code opens or creates a default key container even though it only needs symmetric encryption. A verification-only context such as `CRYPT_VERIFYCONTEXT` would generally avoid persistent-container and permission issues.
+
+- **Error handling:**  
+  Failures terminate the entire process using `exit(1)`. Resources acquired before a later failure are not explicitly released, though the operating system reclaims them when the process exits.
+
+- **Unsafe-copy style:**  
+  `strcpy()` is unbounded. It happens to be safe here because the constant fits in the 100-byte buffer, but it becomes dangerous if `KEY_TEXT` changes.
+
+Overall, this appears to demonstrate encryption with a hard-coded key, but it should not be considered secure key management or a suitable design for protecting real data.

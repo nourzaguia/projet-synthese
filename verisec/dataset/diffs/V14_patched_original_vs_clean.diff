@@ -1,0 +1,50 @@
+--- /Users/nourzaguia/verisec-project/verisec/programs/apps/sendmail/CVE-2003-0681/buildfname/both_ok.c	2026-11-25 21:48:00
++++ /Users/nourzaguia/verisec-project/dataset/cases/V14/patched/program.c	2026-11-25 21:54:16
+@@ -1,9 +1,8 @@
+-#include "constants.h"
++#include "defs.h"
+ 
+ int
+ main (void)
+ {
+-  // these were parameters
+   char login[LOGIN + 1];
+   char gecos[GECOS + 1];
+ 
+@@ -19,7 +18,6 @@
+   if (gecos[i] == '*')
+     i++;
+ 
+-  /* find length of final string */
+   l = 0;
+   p = i;
+   c = gecos[p];
+@@ -33,7 +31,6 @@
+     c = gecos[p];
+   }
+ 
+-  /* bail out early if we'd overflow buf[] */
+   if (l > BUF)
+     return 0;
+ 
+@@ -43,18 +40,16 @@
+   {
+     if (c == '&')
+     {
+-      /* OK */
+-      (void) r_strncpy (buf + j, login, sizeof (buf) - j);
++      (void) strncpy (buf + j, login, sizeof (buf) - j);
+       buf[sizeof(buf)-1] = EOS;
+       while (buf[j] != EOS)
+ 	j++;
+     }
+     else
+     {
+-      /* OK */
+       buf[j] = c;
+       j++;
+-    }	    
++    }
+     i++;
+     c = gecos[i];
+   }

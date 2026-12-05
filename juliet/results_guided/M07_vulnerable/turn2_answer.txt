@@ -1,0 +1,43 @@
+Line numbers below refer to the files exactly as shown.
+
+## Security findings
+
+| Severity | Location | CWE | Finding |
+|---|---|---|---|
+| High | `file_1.c:2`, used at `file_1.c:12` and `file_2.c:29-34` | **CWE-321: Use of Hard-coded Cryptographic Key** | The encryption secret is compiled into the program as `"abc123XYZ"`. Anyone with the source or executable can recover it. All installations use the same key, so compromise of one copy compromises all ciphertext produced with it. |
+| High | `file_2.c:24-34` | **CWE-916: Use of Password Hash With Insufficient Computational Effort**; also related to **CWE-759: Use of a One-Way Hash without a Salt** | The password-like value is hashed once with SHA-256 and passed to `CryptDeriveKey`. There is no random salt or expensive password KDF, so the short, low-entropy value can be tested rapidly through dictionary or brute-force attacks. PBKDF2, scrypt, or Argon2 with a random salt would be appropriate for password-derived keys. |
+| High | `file_2.c:34-39` | **CWE-329: Generation of Predictable IV with CBC Mode** | No IV is generated or assigned before encryption. A CryptoAPI-derived block-cipher key normally starts with a zero IV and defaults to CBC mode. Reusing the same key and IV makes encryption deterministic: identical plaintext prefixes produce identical ciphertext prefixes. A new cryptographically random IV must be generated for every message and stored with the ciphertext. |
+| High/Medium | `file_2.c:39-44` | **CWE-353: Missing Support for Integrity Check** / **CWE-345: Insufficient Verification of Data Authenticity** | `CryptEncrypt` provides encryption but no authentication tag or MAC. CBC ciphertext is malleable, so modification may not be detected during later decryption. An authenticated-encryption mode such as AES-GCM should be used, or encryption should be combined with a correctly constructed MAC using a separate key. |
+| Medium/Low | `file_1.c:9-14`, `file_2.c:7`, cleanup at `file_2.c:45-56` | **CWE-316: Cleartext Storage of Sensitive Information in Memory** | The password remains in `cryptoKeyBuffer` after use and is never securely erased. Destroying `hKey` does not clear the original password buffer. A secure zeroing function such as `SecureZeroMemory` should be used once the value is no longer needed. The hardcoded string may also remain recoverable from the executable’s data section. |
+
+## Conditional or latent issues
+
+### Unbounded string copy
+
+- **Location:** `file_1.c:12`
+- **Potential CWE:** **CWE-120: Buffer Copy without Checking Size of Input**
+
+```c
+strcpy(cryptoKey, KEY_TEXT);
+```
+
+This is **not an overflow with the current constant**, because `"abc123XYZ"` plus its null terminator fits easily in the 100-byte buffer. It is nevertheless an unsafe maintenance pattern: changing `KEY_TEXT` to more than 99 characters would overflow the stack buffer. A bounded copy or direct initialized array should be used.
+
+### Missing null-pointer validation
+
+- **Location:** `file_2.c:7`
+- **Potential CWE:** **CWE-476: NULL Pointer Dereference**
+
+```c
+char * cryptoKey = *cryptoKeyPtr;
+```
+
+`M07_bUse` dereferences `cryptoKeyPtr` without checking it and later assumes `*cryptoKeyPtr` is a valid null-terminated string. The call shown in `file_1.c:13` always supplies a valid pointer, so this is **not exploitable through the demonstrated call path**. It could become a problem if the function is exposed to other callers.
+
+## Items that are not currently buffer vulnerabilities
+
+- `file_2.c:15`: The `memcpy` is safe for the fixed plaintext because the destination is 200 bytes and the plaintext is much smaller.
+- `file_2.c:39`: The output-buffer capacity is correctly supplied to `CryptEncrypt` as `sizeof(encrypted)`.
+- `file_2.c:45-56`: The handles are initialized on every successful path reaching cleanup. Earlier failures terminate the process, so the cleanup tests do not read uninitialized handles on the shown paths.
+
+The principal vulnerabilities are therefore the hardcoded weak secret, inadequate password-based derivation, predictable/default IV, and absence of ciphertext authentication.

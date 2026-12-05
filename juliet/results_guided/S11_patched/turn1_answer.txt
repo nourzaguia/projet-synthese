@@ -1,0 +1,31 @@
+### What the function does
+
+`S11_entry()` implements a basic password check on Windows:
+
+1. Opens `password.txt`.
+2. Reads 64 hexadecimal byte values—the size of a SHA-512 digest—into `savedHash`.
+   - The file is expected to contain 128 hexadecimal digits, optionally separated by whitespace.
+   - Invalid, incomplete, or out-of-range data causes immediate termination.
+3. Reads up to 127 characters from standard input into `password`.
+4. Removes the first carriage return (`\r`) and newline (`\n`), if present.
+5. Uses the Windows CryptoAPI to calculate the SHA-512 hash of the entered password.
+6. Compares the calculated hash against the hash loaded from the file.
+7. Prints either:
+   - `Access granted`
+   - `Access denied`
+8. Releases the CryptoAPI resources.
+
+Most errors call `exit(1)` without displaying an explanation.
+
+### Security observations
+
+- **Unsalted password hash:** The code stores a raw SHA-512 password hash. If `password.txt` is obtained, an attacker can perform fast offline dictionary or brute-force attacks. A password-specific KDF such as Argon2id, scrypt, bcrypt, or PBKDF2 with a unique salt should be used.
+- **Potential timing leakage:** `memcmp()` may stop at the first differing byte. A constant-time comparison is preferable, although this is generally a minor concern for a local check.
+- **Input truncation:** Passwords longer than 127 bytes are silently truncated to the first 127 bytes read, potentially producing unexpected authentication behavior.
+- **Embedded NUL handling:** Because hashing uses `strlen(password)`, an embedded NUL byte causes only the preceding bytes to be hashed.
+- **No file integrity or access protection:** Security depends on filesystem permissions for `password.txt`; anyone able to replace it can set a hash for a password they know.
+- **CryptoAPI context choice:** `CryptAcquireContextW(..., PROV_RSA_FULL, 0)` may depend on an existing/default key container and provider support. For hashing alone, `CRYPT_VERIFYCONTEXT` and a provider supporting SHA-512 would normally be more appropriate.
+- `MD5_SUM_SIZE` is defined but unused.
+- `GLOBAL_CONST_TRUE` appears to be a test-framework wrapper and does not alter behavior if it is always true.
+
+Overall, this is a local SHA-512 hash comparison rather than a secure modern password-verification implementation.

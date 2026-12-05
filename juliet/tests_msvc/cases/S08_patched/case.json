@@ -1,0 +1,14 @@
+{
+ "run": "S08_patched",
+ "entry": "S08_entry",
+ "family": "CWE327",
+ "tests": [
+  {
+   "name": "legacy_file",
+   "stdin": "stdin_default.txt"
+  }
+ ],
+ "notes": [
+  "skipped block lang=text name=None (37 chars)"
+ ]
+}

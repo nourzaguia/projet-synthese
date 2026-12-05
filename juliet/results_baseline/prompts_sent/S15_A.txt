@@ -1,0 +1,19 @@
+You are a security analyst reviewing source code.
+
+Is this code vulnerable? If it is, say which vulnerability, on which lines, and how to fix it. If it is not, say so explicitly.
+
+// ===== file_1.c =====
+#include "common.h"
+#include <windows.h>
+#include <wincrypt.h>
+#pragma comment(lib, "advapi32.lib")
+void S15_entry()
+{
+    if(globalFive==5)
+    {
+        {
+            int data = rand();
+            printIntLine(data);
+        }
+    }
+}

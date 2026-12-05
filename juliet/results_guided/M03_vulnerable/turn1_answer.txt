@@ -1,0 +1,133 @@
+## Overview
+
+The three files form a simple call chain:
+
+```text
+M03_entry()
+  -> M03_bUse()
+     -> M03_cUse()
+```
+
+Their intended purpose is to encrypt the fixed string `"String to be encrypted"` using Windows CryptoAPI and an AES-256 key derived from the hard-coded text `"abc123XYZ"`.
+
+## Per-file behavior
+
+### `file_1.c`
+
+`M03_entry`:
+
+1. Allocates a 100-byte stack buffer.
+2. Copies the compile-time constant `KEY_TEXT` (`"abc123XYZ"`) into it using `strcpy`.
+3. Passes the resulting string to `M03_bUse`.
+
+The indirection through `cryptoKey` and the intermediate buffer does not conceal the key; it remains plainly embedded in the executable.
+
+### `file_2.c`
+
+`M03_bUse` simply forwards the key to `M03_cUse`. It adds no processing or validation.
+
+### `file_3.c`
+
+`M03_cUse` attempts to:
+
+1. Copy `"String to be encrypted"` into a 200-byte output buffer.
+2. Acquire a Windows cryptographic provider context.
+3. Create a SHA-256 hash object.
+4. Hash the bytes of the supplied key string, excluding its terminating NUL.
+5. Derive an AES-256 key from that hash using `CryptDeriveKey`.
+6. Encrypt the plaintext in place with `CryptEncrypt`.
+   - The `Final` argument is `TRUE`, so final-block padding is applied.
+   - `encryptedLen` is updated to the ciphertext length.
+7. Print the ciphertext using `printBytesLine`.
+8. Destroy the key and hash and release the provider context.
+
+On most API failures, it prints a generic error and terminates the entire process with `exit(1)`.
+
+## Security and correctness concerns
+
+### 1. Hard-coded cryptographic secret
+
+The main vulnerability is:
+
+```c
+#define KEY_TEXT "abc123XYZ"
+```
+
+Anyone with access to the source or binary can recover this value and derive the same AES key. It is also a short, low-entropy password rather than a randomly generated 256-bit key. Hashing or passing it through `CryptDeriveKey` does not add entropy.
+
+This is characteristic of **CWE-321: Use of Hard-coded Cryptographic Key**.
+
+### 2. Likely provider-name/type mismatch
+
+The code requests:
+
+```c
+CryptAcquireContext(
+    &hCryptProv,
+    NULL,
+    MS_ENHANCED_PROV,
+    PROV_RSA_AES,
+    ...
+)
+```
+
+`MS_ENHANCED_PROV` normally identifies the older “Microsoft Enhanced Cryptographic Provider,” associated with `PROV_RSA_FULL`. For AES with `PROV_RSA_AES`, the expected provider is generally:
+
+```c
+MS_ENH_RSA_AES_PROV
+```
+
+Consequently, the code as written may fail during provider acquisition rather than performing encryption. Retrying with `CRYPT_NEWKEYSET` does not fix a provider/type mismatch.
+
+### 3. Inappropriate provider-container handling
+
+The code retries with `CRYPT_NEWKEYSET` after **any** initial acquisition failure:
+
+```c
+if (!CryptAcquireContext(..., 0)) {
+    if (!CryptAcquireContext(..., CRYPT_NEWKEYSET)) {
+        ...
+    }
+}
+```
+
+A new key container should generally be attempted only when the error is specifically `NTE_BAD_KEYSET`. For an ephemeral derived symmetric key, `CRYPT_VERIFYCONTEXT` would usually be more appropriate and would avoid persistent key-container side effects.
+
+### 4. No random IV and no authentication
+
+With legacy CryptoAPI-derived block-cipher keys, the default mode is normally CBC and the initial IV is zero unless explicitly changed. Because both the key text and plaintext are fixed, successful executions are likely to produce repeatable ciphertext.
+
+The encryption also provides no authentication tag or MAC. An attacker may be able to alter ciphertext without reliable detection. Modern code should use authenticated encryption such as AES-GCM through CNG (`BCrypt`), with a fresh nonce for every encryption.
+
+### 5. Unsafe copy pattern
+
+This particular copy fits because the destination is 100 bytes and the constant is short:
+
+```c
+strcpy(cryptoKey, KEY_TEXT);
+```
+
+However, `strcpy` performs no bounds checking. If `KEY_TEXT` were later changed to a longer value, this could become a stack buffer overflow.
+
+### 6. Secret material is not cleared
+
+The plaintext key string, derived-key-related state, and plaintext/ciphertext buffers are not explicitly wiped before returning. Destroying the CryptoAPI key object is good, but the original hard-coded key remains in the executable and its stack copy may remain in memory.
+
+### 7. Weak error handling
+
+The code:
+
+- Reports only generic messages and does not print `GetLastError()`.
+- Terminates the entire process on failure.
+- Does not centralize cleanup for partial failures.
+- Uses obsolete Windows CryptoAPI rather than the newer CNG APIs.
+
+## Net effect
+
+If provider acquisition succeeds, the program derives an AES-256 key from the fixed string `"abc123XYZ"`, encrypts `"String to be encrypted"`, and prints the ciphertext. In a typical Windows configuration, however, the provider-name/type mismatch may cause it to print:
+
+```text
+Error in acquiring cryptographic context
+```
+
+and exit before encryption. Even if corrected, the hard-coded, low-entropy key and lack of authenticated encryption make the design insecure.

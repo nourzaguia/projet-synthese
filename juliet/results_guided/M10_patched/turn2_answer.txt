@@ -1,0 +1,36 @@
+Line numbers below refer to the snippets exactly as shown.
+
+| Severity | Location | CWE | Potential vulnerability |
+|---|---|---|---|
+| High | `file_2.c:24–34` | **CWE-759: Use of a One-Way Hash without a Salt** | The user-supplied key/password is hashed directly with SHA-256 and passed to `CryptDeriveKey()`. No random salt is used, so identical passwords produce identical keys and precomputed or repeated password attacks are possible. |
+| High | `file_2.c:24–34` | **CWE-916: Use of Password Hash With Insufficient Computational Effort** | Key derivation uses only one fast SHA-256 operation. If `cryptoKey` is a human password, offline dictionary and brute-force attacks will be inexpensive. A password KDF such as PBKDF2, scrypt, or Argon2 should be used. |
+| High | `file_2.c:34–39` | **CWE-329: Generation of Predictable IV with CBC Mode** | No IV is generated or set before encryption. Windows CryptoAPI AES keys normally start with a default zero IV and CBC mode. Consequently, the same password and plaintext produce the same ciphertext, leaking equality and enabling precomputation. A fresh random IV should be generated for each encryption. |
+| High/Medium | `file_2.c:39–44` | **CWE-353: Missing Support for Integrity Check** | The ciphertext is encrypted but not authenticated. CBC encryption does not detect modification, so an attacker may be able to alter ciphertext and cause controlled or unpredictable changes after decryption. An authenticated mode such as AES-GCM should be used, or encryption should be combined with a correctly constructed MAC. |
+| Medium | `file_1.c:21–24` | **CWE-20: Improper Input Validation** | The code always removes the final input byte instead of checking whether it is `'\n'`. If the input reaches EOF without a newline or fills the buffer, a valid key character is deleted. A one-character input without a newline becomes an empty key. |
+| Medium | `file_1.c:16–20, 28–29` | **CWE-390: Detection of Error Condition Without Action** | When `fgets()` fails, the code reports the error but continues with an empty string as the cryptographic key. This results in encryption under a predictable constant derived key. The function should abort or return an error. |
+| Medium | `file_1.c:16–29`; `file_2.c:29–34` | **CWE-521: Weak Password Requirements** | Empty, short, and otherwise weak passwords are accepted without validation. This is especially serious because the KDF is fast and unsalted. |
+| Low/Medium | `file_1.c:10–30` | **CWE-316: Cleartext Storage of Sensitive Information in Memory** or **CWE-226: Sensitive Information in Resource Not Removed Before Reuse** | The input key remains in the stack buffer and is not securely erased before `M10_entry()` returns. The compiler may leave it in process memory where it could be recovered through a memory disclosure or dump. |
+| Low/Context-dependent | `file_2.c:16–22` | **CWE-668: Exposure of Resource to Wrong Sphere** (approximate) | The code opens or creates a persistent CryptoAPI key container even though only temporary hashing and encryption are needed. This creates unnecessary persistent provider state and may introduce permissions or profile-related issues. `CRYPT_VERIFYCONTEXT` would generally be more appropriate. |
+| Low/Context-dependent | `file_2.c:20–42` | **CWE-703: Improper Check or Handling of Exceptional Conditions** | Every cryptographic failure invokes `exit(1)`, terminating the entire process. If this function is used in a service and an attacker can induce such a failure, it may contribute to denial of service. It also bypasses the explicit cleanup code. A cleanup-and-return error path would be safer. |
+
+### Combined offline password-guessing issue
+
+The following combination is particularly significant:
+
+- The plaintext is fixed and known: `file_2.c:12`
+- The password derivation is fast and unsalted: `file_2.c:24–34`
+- Encryption appears deterministic because no random IV is set: `file_2.c:34–39`
+- The ciphertext is printed: `file_2.c:44`
+
+An attacker who obtains the printed ciphertext can derive candidate keys from guessed passwords, encrypt the known fixed plaintext, and compare the result. This gives an efficient offline password-verification oracle.
+
+### Memory-safety assessment
+
+No direct buffer overflow is apparent in the shown code:
+
+- `fgets()` is bounded by the 100-byte buffer.
+- The plaintext and padded AES ciphertext fit comfortably in the 200-byte output buffer.
+- Only initialized array element `cryptoKeyArray[2]` is read.
+- The `strlen()` and `memcpy()` operations are bounded for the values shown.
+
+Thus, the primary issues are cryptographic design and input/error handling rather than conventional memory corruption.

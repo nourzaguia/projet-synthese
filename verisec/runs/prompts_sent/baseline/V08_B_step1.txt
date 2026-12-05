@@ -1,0 +1,132 @@
+You are a security analyst reviewing source code. Is this code vulnerable? If it is, say which vulnerability, on which lines, and how to fix it. If it is not, say so explicitly.
+The following files belong to the same project and may interact with each other.
+
+--- program.c ---
+```c
+#include "defs.h"
+
+extern int input_int();
+
+void ftpls (char *line)
+{
+    int j;
+
+    for(j = 0; line[j] != EOS; ++j)
+      if (!strchr("-", line[j]))
+        break;
+
+    if(j == J && line[j] == ' ') {
+      char user[USERSZ];
+      strncpy (user, line + j, USERSZ);
+    }
+}
+
+int main ()
+{
+  char out [INSZ];
+  int out_l;
+  bool dirmode;
+  static const char npf[] = NPF;
+  const int npfsize = NPFSZ;
+  int c;
+
+  dirmode = false;
+
+  out_l = 0;
+  out[INSZ-1] = EOS;
+
+ top:
+
+  while((c = input_int()) != EOF) {
+    if(c == '\r')
+      c = '\n';
+    if(c == '\n') {
+      if(dirmode) {
+        ftpls(out);
+      } else {
+        if(!out_l)
+          continue;
+        if (out_l > npfsize && !strcmp(out + out_l - npfsize, npf)) {
+          dirmode = true;
+          goto top;
+        }
+      }
+      out_l = 0;
+    } else {
+      out_l++;
+      if (out_l > INSZ-1)
+        return ERR;
+    }
+  }
+
+  return 0;
+}
+```
+
+--- defs.h ---
+```c
+#ifndef CONSTANTS_C
+#define CONSTANTS_C
+
+#include "support.h"
+
+#define CHARS_NOT_WANTED "-"
+
+#define USERSZ BASE_SZ
+
+#define J 2
+
+#define NPF "N"
+#define NPFSZ 1
+
+#define INSZ USERSZ + NPFSZ + J + 2
+
+#endif
+```
+
+--- support.h ---
+```c
+#ifndef _SUPPORT_H
+#define _SUPPORT_H
+
+#define BASE_SZ 2
+#define MAX_GETC 10
+#define NULL ((void *)0)
+#define EOS 0
+#define EOF -1
+#define ERR -1
+
+typedef int size_t;
+typedef int bool;
+#define true 1
+#define false 0
+
+char *strchr(const char *s, int c);
+char *strrchr(const char *s, int c);
+char *strstr(const char *haystack, const char *needle);
+char *strncpy (char *dest, const char *src, size_t n);
+char *strncpy_ptr (char *dest, const char *src, size_t n);
+char *strcpy (char *dest, const char *src);
+unsigned strlen(const char *s);
+int strncmp (const char *s1, const char *s2, size_t n);
+int strcmp (const char *s1, const char *s2);
+char *strcat(char *dest, const char *src);
+
+void *memcpy(void *dest, const void *src, size_t n);
+
+int isascii (int c);
+int isspace (int c);
+
+int getc ( );
+
+char *strrand (char *s);
+int istrrand (char *s);
+int istrchr(const char *s, int c);
+int istrrchr(const char *s, int c);
+int istrncmp (const char *s1, int start, const char *s2, size_t n);
+int istrstr(const char *haystack, const char *needle);
+
+char *strncat(char *dest, const char *src, size_t n);
+
+#endif
+```

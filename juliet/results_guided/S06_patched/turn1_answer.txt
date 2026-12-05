@@ -1,0 +1,37 @@
+This function conditionally encrypts a hard-coded plaintext using the Windows CryptoAPI.
+
+### Execution flow
+
+It runs only when:
+
+```c
+globalFive == 5
+```
+
+It then:
+
+1. Copies the 9-byte string `"plaintext"` into a 100-byte buffer.
+2. Acquires the Microsoft Enhanced RSA/AES cryptographic provider.
+3. Creates a SHA-256 hash object.
+4. Hashes the hard-coded string `"ABCDEFG123456"`.
+5. Uses that hash to derive an AES-256 key with `CryptDeriveKey`.
+6. Encrypts the payload with `CryptEncrypt`.
+   - `Final` is set to `TRUE`, so padding is added.
+   - The 9-byte plaintext will normally become a 16-byte ciphertext.
+   - CryptoAPI’s default AES mode is generally CBC, with an initially zero IV for a newly derived key unless configured otherwise.
+7. Destroys the key and hash and releases the provider context.
+8. Prints the resulting bytes using `printBytesLine`.
+
+The `do { ... } while (0)` construct allows any failed CryptoAPI call to exit the sequence using `break`, while still reaching the cleanup code.
+
+### Security observations
+
+- **Hard-coded key material:** The encryption key is deterministically derived from `"ABCDEFG123456"`, which is embedded in the binary and easily recoverable.
+- **Deterministic encryption:** There is no random salt or explicit random IV. Encrypting the same plaintext with the same input will normally produce the same ciphertext.
+- **No authentication:** Plain AES encryption does not provide integrity protection. Ciphertext could potentially be modified without detection.
+- **Failure may expose plaintext:** The function does not track whether encryption succeeded. If provider acquisition, hashing, key derivation, or encryption fails, it still prints the buffer—often containing the original plaintext.
+- **Weak error handling:** It does not inspect `GetLastError()` or report which operation failed.
+- **Provider acquisition may fail:** Calling `CryptAcquireContext` with flags `0` attempts to use a default key container. For hashing and temporary symmetric encryption, `CRYPT_VERIFYCONTEXT` would generally be more appropriate.
+- **Legacy API:** CryptoAPI is deprecated for new development in favor of Windows CNG APIs such as `BCrypt*`.
+
+In short, this is a demonstration of deterministic AES-256 encryption from a hard-coded SHA-256-derived key, not secure production cryptography.

@@ -1,0 +1,39 @@
+--- /Users/nourzaguia/verisec-project/verisec/programs/apps/sendmail/CVE-2003-0681/buildfname/both_bad.c	2026-11-25 21:48:00
++++ /Users/nourzaguia/verisec-project/dataset/cases/V14/vulnerable/program.c	2026-11-25 21:54:16
+@@ -1,9 +1,8 @@
+-#include "constants.h"
++#include "defs.h"
+ 
+ int
+ main (void)
+ {
+-  // these were parameters
+   char login[LOGIN + 1];
+   char gecos[GECOS + 1];
+ 
+@@ -19,23 +18,19 @@
+   if (gecos[i] == '*')
+     i++;
+ 
+-  /* No check on whether we'd overflow buf[] */
+-
+   c = gecos[i];
+   j = 0;
+   while (c != EOS && c != ',' && c != ';' && c != '%')
+   {
+     if (c == '&')
+     {
+-      /* BAD */
+-      (void) r_strcpy (buf + j, login);
++      (void) strcpy (buf + j, login);
+     }
+     else
+     {
+-      /* BAD */
+       buf[j] = c;
+       j++;
+-    }	    
++    }
+     i++;
+     c = gecos[i];
+   }

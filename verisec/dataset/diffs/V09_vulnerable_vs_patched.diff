@@ -1,0 +1,12 @@
+diff -ru /Users/nourzaguia/verisec-project/dataset/cases/V09/vulnerable/program.c /Users/nourzaguia/verisec-project/dataset/cases/V09/patched/program.c
+--- /Users/nourzaguia/verisec-project/dataset/cases/V09/vulnerable/program.c	2026-11-25 21:54:05
++++ /Users/nourzaguia/verisec-project/dataset/cases/V09/patched/program.c	2026-11-25 21:54:05
+@@ -19,7 +19,7 @@
+   strcpy(curpath, pathname);
+   strcpy(namebuf, workpath);
+ 
+-  strcat(namebuf, curpath);
++  strncat(namebuf, curpath, MAXPATHLEN-strlen(namebuf)-1);
+ 
+   return result;
+ }

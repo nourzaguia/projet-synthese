@@ -1,0 +1,126 @@
+cbmc /var/folders/vw/6hnwg1k16vx5xxtzvbmbm9nr0000gn/T/verify_mw7iilq6/V16_B_1/program.c /var/folders/vw/6hnwg1k16vx5xxtzvbmbm9nr0000gn/T/verify_mw7iilq6/V16_B_1/verif_lib.c --bounds-check --pointer-check --unwind 12 --no-unwinding-assertions -I /var/folders/vw/6hnwg1k16vx5xxtzvbmbm9nr0000gn/T/verify_mw7iilq6/V16_B_1 -I /var/folders/vw/6hnwg1k16vx5xxtzvbmbm9nr0000gn/T/verify_mw7iilq6/_shim
+
+CBMC version 6.11.0 (cbmc-6.11.0) 64-bit arm64 macos
+Type-checking program
+Type-checking verif_lib
+Generating GOTO Program
+Adding CPROVER library (arm64)
+Removal of function pointers and virtual functions
+Generic Property Instrumentation
+Starting Bounded Model Checking
+Passing problem to propositional reduction
+converting SSA
+Running propositional reduction
+SAT checker: instance is UNSATISFIABLE
+
+** Results:
+/var/folders/vw/6hnwg1k16vx5xxtzvbmbm9nr0000gn/T/verify_mw7iilq6/V16_B_1/program.c function fb_realpath
+[fb_realpath.pointer_dereference.1] line 16 dereference failure: pointer NULL in path[(signed long int)0]: SUCCESS
+[fb_realpath.pointer_dereference.2] line 16 dereference failure: pointer invalid in path[(signed long int)0]: SUCCESS
+[fb_realpath.pointer_dereference.3] line 16 dereference failure: deallocated dynamic object in path[(signed long int)0]: SUCCESS
+[fb_realpath.pointer_dereference.4] line 16 dereference failure: dead object in path[(signed long int)0]: SUCCESS
+[fb_realpath.pointer_dereference.5] line 16 dereference failure: pointer outside object bounds in path[(signed long int)0]: SUCCESS
+[fb_realpath.pointer_dereference.6] line 16 dereference failure: invalid integer address in path[(signed long int)0]: SUCCESS
+
+/var/folders/vw/6hnwg1k16vx5xxtzvbmbm9nr0000gn/T/verify_mw7iilq6/V16_B_1/program.c function main
+[main.array_bounds.1] line 66 array 'argv' lower bound in argv[(signed long int)argc]: SUCCESS
+[main.array_bounds.2] line 66 array 'argv' upper bound in argv[(signed long int)argc]: SUCCESS
+
+/var/folders/vw/6hnwg1k16vx5xxtzvbmbm9nr0000gn/T/verify_mw7iilq6/V16_B_1/program.c function verif_model_main
+[verif_model_main.pointer_dereference.1] line 34 dereference failure: pointer NULL in argv[(signed long int)0]: SUCCESS
+[verif_model_main.pointer_dereference.2] line 34 dereference failure: pointer invalid in argv[(signed long int)0]: SUCCESS
+[verif_model_main.pointer_dereference.3] line 34 dereference failure: deallocated dynamic object in argv[(signed long int)0]: SUCCESS
+[verif_model_main.pointer_dereference.4] line 34 dereference failure: dead object in argv[(signed long int)0]: SUCCESS
+[verif_model_main.pointer_dereference.5] line 34 dereference failure: pointer outside object bounds in argv[(signed long int)0]: SUCCESS
+[verif_model_main.pointer_dereference.6] line 34 dereference failure: invalid integer address in argv[(signed long int)0]: SUCCESS
+[verif_model_main.pointer_dereference.7] line 38 dereference failure: pointer NULL in argv[(signed long int)1]: SUCCESS
+[verif_model_main.pointer_dereference.8] line 38 dereference failure: pointer invalid in argv[(signed long int)1]: SUCCESS
+[verif_model_main.pointer_dereference.9] line 38 dereference failure: deallocated dynamic object in argv[(signed long int)1]: SUCCESS
+[verif_model_main.pointer_dereference.10] line 38 dereference failure: dead object in argv[(signed long int)1]: SUCCESS
+[verif_model_main.pointer_dereference.11] line 38 dereference failure: pointer outside object bounds in argv[(signed long int)1]: SUCCESS
+[verif_model_main.pointer_dereference.12] line 38 dereference failure: invalid integer address in argv[(signed long int)1]: SUCCESS
+[verif_model_main.precondition_instance.1] line 45 free argument must be NULL or valid pointer: SUCCESS
+[verif_model_main.precondition_instance.2] line 45 free argument must be dynamic object: SUCCESS
+[verif_model_main.precondition_instance.3] line 45 free argument has offset zero: SUCCESS
+[verif_model_main.precondition_instance.4] line 45 double free: SUCCESS
+[verif_model_main.precondition_instance.5] line 45 free called for new[] object: SUCCESS
+[verif_model_main.precondition_instance.6] line 45 free called for stack-allocated object: SUCCESS
+
+/var/folders/vw/6hnwg1k16vx5xxtzvbmbm9nr0000gn/T/verify_mw7iilq6/V16_B_1/verif_lib.c function abs
+[abs.overflow.1] line 18 arithmetic overflow on signed unary minus in -p0: SUCCESS
+
+/var/folders/vw/6hnwg1k16vx5xxtzvbmbm9nr0000gn/T/verify_mw7iilq6/V16_B_1/verif_lib.c function fgets
+[fgets.assertion.1] line 72 fgets writes within the destination: SUCCESS
+[fgets.overflow.1] line 72 arithmetic overflow on signed + in k + (signed long int)1: SUCCESS
+[fgets.pointer_primitives.1] line 72 pointer invalid in W_OK(s, (unsigned long int)(k + (signed long int)1)): SUCCESS
+[fgets.pointer_primitives.2] line 72 deallocated dynamic object in W_OK(s, (unsigned long int)(k + (signed long int)1)): SUCCESS
+[fgets.pointer_primitives.3] line 72 dead object in W_OK(s, (unsigned long int)(k + (signed long int)1)): SUCCESS
+[fgets.pointer_primitives.4] line 72 pointer outside object bounds in W_OK(s, (unsigned long int)(k + (signed long int)1)): SUCCESS
+[fgets.assertion.2] line 73 assertion havoc_slice W_OK((void *)s, (unsigned long int)k): SUCCESS
+[fgets.pointer_dereference.1] line 73 dereference failure: pointer NULL in s[k]: SUCCESS
+[fgets.pointer_dereference.2] line 73 dereference failure: pointer invalid in s[k]: SUCCESS
+[fgets.pointer_dereference.3] line 73 dereference failure: deallocated dynamic object in s[k]: SUCCESS
+[fgets.pointer_dereference.4] line 73 dereference failure: dead object in s[k]: SUCCESS
+[fgets.pointer_dereference.5] line 73 dereference failure: pointer outside object bounds in s[k]: SUCCESS
+[fgets.pointer_dereference.6] line 73 dereference failure: invalid integer address in s[k]: SUCCESS
+
+/var/folders/vw/6hnwg1k16vx5xxtzvbmbm9nr0000gn/T/verify_mw7iilq6/V16_B_1/verif_lib.c function fread
+[fread.assertion.1] line 101 fread writes within the destination: SUCCESS
+[fread.pointer_primitives.1] line 101 pointer invalid in W_OK(p0, k * sz): SUCCESS
+[fread.pointer_primitives.2] line 101 deallocated dynamic object in W_OK(p0, k * sz): SUCCESS
+[fread.pointer_primitives.3] line 101 dead object in W_OK(p0, k * sz): SUCCESS
+[fread.pointer_primitives.4] line 101 pointer outside object bounds in W_OK(p0, k * sz): SUCCESS
+[fread.assertion.2] line 102 assertion havoc_slice W_OK(p0, k * sz): SUCCESS
+
+/var/folders/vw/6hnwg1k16vx5xxtzvbmbm9nr0000gn/T/verify_mw7iilq6/V16_B_1/verif_lib.c function realpath
+[realpath.assertion.1] line 160 realpath writes within the destination (up to PATH_MAX): SUCCESS
+[realpath.overflow.1] line 160 arithmetic overflow on signed + in k + (signed long int)1: SUCCESS
+[realpath.pointer_primitives.1] line 160 pointer invalid in W_OK(r, (unsigned long int)(k + (signed long int)1)): SUCCESS
+[realpath.pointer_primitives.2] line 160 deallocated dynamic object in W_OK(r, (unsigned long int)(k + (signed long int)1)): SUCCESS
+[realpath.pointer_primitives.3] line 160 dead object in W_OK(r, (unsigned long int)(k + (signed long int)1)): SUCCESS
+[realpath.pointer_primitives.4] line 160 pointer outside object bounds in W_OK(r, (unsigned long int)(k + (signed long int)1)): SUCCESS
+[realpath.assertion.2] line 161 assertion havoc_slice W_OK((void *)r, (unsigned long int)k): SUCCESS
+[realpath.pointer_dereference.1] line 161 dereference failure: pointer NULL in r[k]: SUCCESS
+[realpath.pointer_dereference.2] line 161 dereference failure: pointer invalid in r[k]: SUCCESS
+[realpath.pointer_dereference.3] line 161 dereference failure: deallocated dynamic object in r[k]: SUCCESS
+[realpath.pointer_dereference.4] line 161 dereference failure: dead object in r[k]: SUCCESS
+[realpath.pointer_dereference.5] line 161 dereference failure: pointer outside object bounds in r[k]: SUCCESS
+[realpath.pointer_dereference.6] line 161 dereference failure: invalid integer address in r[k]: SUCCESS
+
+/var/folders/vw/6hnwg1k16vx5xxtzvbmbm9nr0000gn/T/verify_mw7iilq6/V16_B_1/verif_lib.c function snprintf
+[snprintf.assertion.1] line 170 snprintf writes within the destination: SUCCESS
+[snprintf.pointer_primitives.1] line 170 pointer invalid in W_OK(p0, k + (unsigned long int)1): SUCCESS
+[snprintf.pointer_primitives.2] line 170 deallocated dynamic object in W_OK(p0, k + (unsigned long int)1): SUCCESS
+[snprintf.pointer_primitives.3] line 170 dead object in W_OK(p0, k + (unsigned long int)1): SUCCESS
+[snprintf.pointer_primitives.4] line 170 pointer outside object bounds in W_OK(p0, k + (unsigned long int)1): SUCCESS
+[snprintf.assertion.2] line 171 assertion havoc_slice W_OK((void *)p0, k): SUCCESS
+[snprintf.pointer_dereference.1] line 171 dereference failure: pointer NULL in ((char *)p0)[(signed long int)k]: SUCCESS
+[snprintf.pointer_dereference.2] line 171 dereference failure: pointer invalid in ((char *)p0)[(signed long int)k]: SUCCESS
+[snprintf.pointer_dereference.3] line 171 dereference failure: deallocated dynamic object in ((char *)p0)[(signed long int)k]: SUCCESS
+[snprintf.pointer_dereference.4] line 171 dereference failure: dead object in ((char *)p0)[(signed long int)k]: SUCCESS
+[snprintf.pointer_dereference.5] line 171 dereference failure: pointer outside object bounds in ((char *)p0)[(signed long int)k]: SUCCESS
+[snprintf.pointer_dereference.6] line 171 dereference failure: invalid integer address in ((char *)p0)[(signed long int)k]: SUCCESS
+
+/var/folders/vw/6hnwg1k16vx5xxtzvbmbm9nr0000gn/T/verify_mw7iilq6/V16_B_1/verif_lib.c function strtol
+[strtol.pointer_dereference.1] line 177 dereference failure: pointer NULL in *p1: SUCCESS
+[strtol.pointer_dereference.2] line 177 dereference failure: pointer invalid in *p1: SUCCESS
+[strtol.pointer_dereference.3] line 177 dereference failure: deallocated dynamic object in *p1: SUCCESS
+[strtol.pointer_dereference.4] line 177 dereference failure: dead object in *p1: SUCCESS
+[strtol.pointer_dereference.5] line 177 dereference failure: pointer outside object bounds in *p1: SUCCESS
+[strtol.pointer_dereference.6] line 177 dereference failure: invalid integer address in *p1: SUCCESS
+
+/var/folders/vw/6hnwg1k16vx5xxtzvbmbm9nr0000gn/T/verify_mw7iilq6/V16_B_1/verif_lib.c function strtoul
+[strtoul.pointer_dereference.1] line 183 dereference failure: pointer NULL in *p1: SUCCESS
+[strtoul.pointer_dereference.2] line 183 dereference failure: pointer invalid in *p1: SUCCESS
+[strtoul.pointer_dereference.3] line 183 dereference failure: deallocated dynamic object in *p1: SUCCESS
+[strtoul.pointer_dereference.4] line 183 dereference failure: dead object in *p1: SUCCESS
+[strtoul.pointer_dereference.5] line 183 dereference failure: pointer outside object bounds in *p1: SUCCESS
+[strtoul.pointer_dereference.6] line 183 dereference failure: invalid integer address in *p1: SUCCESS
+
+<builtin-library-malloc> function malloc
+[malloc.assertion.1] line 31 max allocation size exceeded: SUCCESS
+[malloc.assertion.2] line 36 max allocation may fail: SUCCESS
+
+** 0 of 85 failed (1 iterations)
+VERIFICATION SUCCESSFUL
+**** WARNING: Use --unwinding-assertions to obtain sound verification results

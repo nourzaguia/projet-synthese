@@ -1,0 +1,16 @@
+--- /Users/nourzaguia/verisec-project/verisec/programs/apps/apache/CVE-2006-3747/escape_absolute_uri/full_ok.c	2026-11-25 21:48:00
++++ /Users/nourzaguia/verisec-project/dataset/cases/V01/patched/program.c	2026-11-25 21:53:50
+@@ -1,4 +1,4 @@
+-#include "../apache.h"
++#include "defs.h"
+ 
+ void escape_absolute_uri (char *uri, int scheme)
+ {
+@@ -31,7 +31,6 @@
+              && c < TOKEN_SZ - 1) {
+         if (uri[cp] == '?') {
+           ++c;
+-          /* OK */
+           token[c] = uri + cp + 1;
+           uri[cp] = EOS;
+         }

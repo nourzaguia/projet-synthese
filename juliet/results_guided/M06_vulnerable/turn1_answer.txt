@@ -1,0 +1,51 @@
+The two files implement a small Windows CryptoAPI example that encrypts a fixed string using a hard-coded symmetric key.
+
+### Execution flow
+
+1. `M06_entry()` creates a 100-byte stack buffer for a cryptographic key.
+2. It calls `M06_bLoad()` from `file_2.c`.
+3. `M06_bLoad()` copies the constant key `"abc123XYZ"` into that buffer with `strcpy()` and returns the same pointer.
+4. `M06_entry()` then:
+   - Acquires or creates a Windows cryptographic provider/key container.
+   - Creates a SHA-256 hash object.
+   - Hashes the hard-coded key string.
+   - Derives an AES-256 key from that hash with `CryptDeriveKey()`.
+   - Encrypts the fixed plaintext `"String to be encrypted"` using `CryptEncrypt()`.
+   - Prints the resulting ciphertext bytes.
+   - Destroys the key/hash objects and releases the provider context.
+
+The plaintext’s terminating null byte is not encrypted because `encryptedLen` is based on `strlen()`. With final-block padding enabled, the resulting ciphertext will normally be padded to an AES block boundary.
+
+### Security observations
+
+- **Hard-coded cryptographic key:**  
+  `KEY_TEXT` is compiled into the executable and is easily recoverable. Anyone with the binary or source can derive the same AES key.
+
+- **Weak key derivation:**  
+  The code effectively derives the key from one unsalted SHA-256 hash of a short, low-entropy password. It has no salt or work factor, so offline guessing is inexpensive. A password KDF such as PBKDF2, scrypt, or Argon2 should be used if the input is password-like.
+
+- **No authenticated encryption:**  
+  `CryptEncrypt()` provides encryption but no integrity/authenticity check. Modified ciphertext may not be detected. An authenticated mode such as AES-GCM is preferable.
+
+- **IV handling is absent:**  
+  No random IV is generated or explicitly set. The derived CryptoAPI key will use its default mode and IV—typically CBC with a zero IV for this API—making encryption deterministic for the same key and plaintext and leaking repeated-message patterns.
+
+- **Unsafe API in the loader:**  
+  `strcpy()` has no destination-size parameter. The current constant fits in the 100-byte buffer, so this instance does not overflow, but the function is unsafe if the constant or caller changes.
+
+- **Sensitive data is not erased:**  
+  The plaintext key remains in `cryptoKeyBuffer`, and key-related temporary data may remain in memory after use. Sensitive buffers should be securely cleared.
+
+- **Provider selection may be incompatible:**  
+  The code requests `MS_ENHANCED_PROV` with provider type `PROV_RSA_AES`. Normally AES uses `MS_ENH_RSA_AES_PROV` with `PROV_RSA_AES`; the current name/type combination may fail on some systems.
+
+- **Unnecessary persistent key container:**  
+  The code opens or creates a default persistent keyset even though it only needs temporary hashing and encryption. `CRYPT_VERIFYCONTEXT` would normally be more appropriate.
+
+- **Error handling terminates the process:**  
+  Any cryptographic failure calls `exit(1)`. Resources acquired before a later failure are not explicitly cleaned up, although process termination lets Windows reclaim them.
+
+- **Legacy API:**  
+  Windows CryptoAPI is deprecated for new development; Microsoft recommends CNG APIs such as `BCrypt*`.
+
+Overall, this is demonstration-style code rather than secure production encryption. Its principal flaw is the embedded, low-entropy key combined with unauthenticated encryption and missing IV management.

@@ -1,0 +1,25 @@
+This function encrypts a hard-coded plaintext using Windows CryptoAPI and prints the resulting bytes.
+
+### Operation
+
+1. Copies `"plaintext"` into a 100-byte buffer. Only the 9 plaintext bytes are copied; no null terminator is included.
+2. Acquires the Microsoft Enhanced RSA/AES cryptographic provider.
+3. Creates a SHA-256 hash object.
+4. Hashes the hard-coded string `"ABCDEFG123456"`.
+5. Derives an AES-256 key from that hash using `CryptDeriveKey`.
+6. Encrypts the payload with `CryptEncrypt`.
+   - `Final` is set to `TRUE`, so block padding is added.
+   - The 9-byte plaintext will normally produce one 16-byte AES ciphertext block.
+7. Destroys the key/hash objects, releases the provider, and prints `payloadLen` bytes with `printBytesLine`.
+
+### Security observations
+
+- **Hard-coded key material:** Anyone with the source or binary can recover `"ABCDEFG123456"` and reproduce the encryption key.
+- **Deterministic encryption:** A derived CryptoAPI AES key normally starts with a zero IV and defaults to CBC mode. Since no random IV is configured, encrypting the same plaintext produces the same ciphertext.
+- **No authentication:** Plain AES-CBC encryption does not detect ciphertext modification. An authenticated mode such as AES-GCM would be preferable.
+- **Weak key-derivation design:** A single unsalted SHA-256 operation is not suitable if `HASH_INPUT` is intended to be a password. A password KDF such as PBKDF2, scrypt, or Argon2 should be used with a random salt.
+- **Failure handling leaks plaintext:** Every failure causes a `break`, but the function still calls `printBytesLine`. If setup fails before encryption, it prints the original plaintext bytes rather than reporting an error.
+- **Provider acquisition may be fragile:** It requests the default key container with flags `0`. For transient hashing/encryption, `CRYPT_VERIFYCONTEXT` would generally be more appropriate.
+- **No return/error reporting:** The caller cannot determine whether encryption succeeded.
+
+The function does not write files, communicate over a network, or persist the key; it simply performs deterministic encryption of fixed test data and prints the result.

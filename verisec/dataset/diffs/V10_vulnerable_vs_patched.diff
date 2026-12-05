@@ -1,0 +1,12 @@
+diff -ru /Users/nourzaguia/verisec-project/dataset/cases/V10/vulnerable/program.c /Users/nourzaguia/verisec-project/dataset/cases/V10/patched/program.c
+--- /Users/nourzaguia/verisec-project/dataset/cases/V10/vulnerable/program.c	2026-11-25 21:54:05
++++ /Users/nourzaguia/verisec-project/dataset/cases/V10/patched/program.c	2026-11-25 21:54:06
+@@ -80,7 +80,7 @@
+     print_a = (a_rr->d_type == T_A);
+     a_type = p_type(a_rr->d_type);
+ 
+-    strcpy (buf, sysloginfo);
++    strncpy (buf, sysloginfo, BUFSZ);
+   }
+ }
+ 

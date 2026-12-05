@@ -1,0 +1,18 @@
+{
+ "run": "S12_vulnerable",
+ "entry": "S12_entry",
+ "family": "CWE328",
+ "tests": [
+  {
+   "name": "good_pw",
+   "stdin": "stdin_good.txt"
+  },
+  {
+   "name": "bad_pw",
+   "stdin": "stdin_bad.txt"
+  }
+ ],
+ "notes": [
+  "skipped block lang=text name=None (92 chars)"
+ ]
+}

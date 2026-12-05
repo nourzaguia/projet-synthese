@@ -1,0 +1,110 @@
+You are a security analyst reviewing source code. Is this code vulnerable? If it is, say which vulnerability, on which lines, and how to fix it. If it is not, say so explicitly.
+The following files belong to the same project and may interact with each other.
+
+--- program.c ---
+```c
+#include "defs.h"
+
+char *
+realpath(const char *pathname, char *result, char* chroot_path)
+{
+  char curpath[MAXPATHLEN],
+    workpath[MAXPATHLEN],
+    namebuf[MAXPATHLEN];
+
+  if (result == NULL)
+    return(NULL);
+
+  if(pathname == NULL){
+    *result = EOS;
+    return(NULL);
+  }
+
+  workpath[MAXPATHLEN-1] = EOS;
+  strcpy(curpath, pathname);
+  strcpy(namebuf, workpath);
+
+  strcat(namebuf, curpath);
+
+  return result;
+}
+
+int main ()
+{
+  char pathname [MAXPATHLEN];
+  char result [MAXPATHLEN];
+  char chroot_path [MAXPATHLEN];
+
+  pathname [MAXPATHLEN-1] = EOS;
+  result [MAXPATHLEN-1] = EOS;
+  chroot_path [MAXPATHLEN-1] = EOS;
+
+  realpath(pathname, result, chroot_path);
+
+  return 0;
+}
+```
+
+--- defs.h ---
+```c
+#include "support.h"
+
+#define MAXPATHLEN BASE_SZ + 3
+
+typedef short uid_t;
+uid_t geteuid(void);
+int seteuid(uid_t euid);
+
+int     enable_signaling();
+int     delay_signaling();
+
+int readlink(const char *path, char *buf, int bufsiz);
+char *getcwd(char *buf, size_t size);
+```
+
+--- support.h ---
+```c
+#ifndef _SUPPORT_H
+#define _SUPPORT_H
+
+#define BASE_SZ 2
+#define MAX_GETC 10
+#define NULL ((void *)0)
+#define EOS 0
+#define EOF -1
+#define ERR -1
+
+typedef int size_t;
+typedef int bool;
+#define true 1
+#define false 0
+
+char *strchr(const char *s, int c);
+char *strrchr(const char *s, int c);
+char *strstr(const char *haystack, const char *needle);
+char *strncpy (char *dest, const char *src, size_t n);
+char *strncpy_ptr (char *dest, const char *src, size_t n);
+char *strcpy (char *dest, const char *src);
+unsigned strlen(const char *s);
+int strncmp (const char *s1, const char *s2, size_t n);
+int strcmp (const char *s1, const char *s2);
+char *strcat(char *dest, const char *src);
+
+void *memcpy(void *dest, const void *src, size_t n);
+
+int isascii (int c);
+int isspace (int c);
+
+int getc ( );
+
+char *strrand (char *s);
+int istrrand (char *s);
+int istrchr(const char *s, int c);
+int istrrchr(const char *s, int c);
+int istrncmp (const char *s1, int start, const char *s2, size_t n);
+int istrstr(const char *haystack, const char *needle);
+
+char *strncat(char *dest, const char *src, size_t n);
+
+#endif
+```

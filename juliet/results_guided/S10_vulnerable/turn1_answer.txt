@@ -1,0 +1,38 @@
+## Purpose
+
+`S10_entry()` performs a simple password check by hashing a password read from standard input and comparing it with an MD2 hash stored in `password.txt`.
+
+## Operation
+
+1. Opens `password.txt`.
+2. Reads 16 bytes of hexadecimal data—the size of an MD2 digest. A typical file would contain 32 hexadecimal characters, for example:
+   ```text
+   0123456789abcdef0123456789abcdef
+   ```
+3. Reads up to 127 characters from standard input into `password`.
+4. Removes the first carriage return and newline characters, if present.
+5. Acquires a Windows CryptoAPI provider and creates an MD2 hash object.
+6. Hashes the password bytes using MD2.
+7. Retrieves the 16-byte digest and compares it with the saved digest using `memcmp`.
+8. Prints:
+   - `Access granted` if the digests match.
+   - `Access denied` otherwise.
+9. Releases the CryptoAPI resources.
+
+Most errors cause the entire process to terminate with `exit(1)`.
+
+## Security observations
+
+- **MD2 is obsolete and cryptographically broken.** It should not be used for authentication.
+- **The hash is unsalted and fast.** Anyone obtaining `password.txt` can efficiently perform offline dictionary or brute-force attacks. Use a password-hashing algorithm such as Argon2id, scrypt, bcrypt, or PBKDF2 with a unique salt and suitable work factor.
+- **`memcmp` is not guaranteed to be constant-time**, potentially exposing timing information. This is usually secondary to the much larger MD2/password-storage weakness.
+- **Input may be silently truncated.** `fgets` reads at most 127 characters. If the input is longer, only the first 127 characters are hashed, without reporting an error.
+- **Embedded NUL bytes truncate the hashed value** because the length is determined with `strlen`.
+- **Sensitive data is not cleared from memory.** The plaintext password and calculated hash remain on the stack after the function returns.
+- `CryptAcquireContextW(..., 0)` uses a default key container. For hashing-only operations, `CRYPT_VERIFYCONTEXT` would generally be more appropriate and less likely to fail due to provider/container configuration.
+- `CALG_MD2` may be unavailable on modern or hardened Windows installations.
+- `SHA512_SUM_SIZE` is defined but never used.
+- The code does not verify that `CryptGetHashParam` returned exactly 16 bytes, although a conforming MD2 provider should do so.
+- `fscanf(..., "%02x", &val)` technically expects an `unsigned int *`, while `val` is `ULONG`. These are normally the same size on Windows, but the type mismatch is not strictly portable.
+
+Overall, this is a basic hash-comparison password check, but it is not suitable for secure password authentication.

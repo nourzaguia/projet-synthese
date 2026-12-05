@@ -1,0 +1,120 @@
+## Overview
+
+The two files implement a Windows CryptoAPI routine that:
+
+1. Reads a password-like cryptographic key from standard input.
+2. Hashes that input with SHA-256.
+3. Derives a 256-bit AES key from the hash.
+4. Encrypts the fixed string `"String to be encrypted"`.
+5. Prints the resulting ciphertext.
+6. Releases the CryptoAPI objects.
+
+`M02_entry()` in `file_1.c` collects the input and calls `M02_bUse()` in `file_2.c`.
+
+## Input handling
+
+`M02_entry()` creates a zero-initialized 100-byte buffer and reads into it using `fgets()`:
+
+```c
+char cryptoKeyBuffer[100] = "";
+fgets(cryptoKey, 100, stdin);
+```
+
+It then unconditionally removes the final character when the input is nonempty:
+
+```c
+cryptoKey[cryptoKeyLen-1] = '\0';
+```
+
+This is intended to remove the newline added by `fgets()`. However, it does not check whether the last character is actually `'\n'`. Consequently, the last real character is discarded when:
+
+- Input reaches EOF without a trailing newline.
+- The input fills the buffer before a newline is read.
+- Input comes from a source that does not include a newline.
+
+For ordinary interactive input ending in Enter, it removes the newline as intended.
+
+## Cryptographic operations
+
+`M02_bUse()` performs these steps:
+
+### 1. Prepare the plaintext
+
+```c
+char toBeEncrypted[] = "String to be encrypted";
+DWORD encryptedLen = strlen(toBeEncrypted);
+BYTE encrypted[200];
+memcpy(encrypted, toBeEncrypted, encryptedLen);
+```
+
+The plaintext is copied into a 200-byte output buffer. `CryptEncrypt()` encrypts in place and updates `encryptedLen` to include padding.
+
+### 2. Acquire a cryptographic provider
+
+It requests the Microsoft Enhanced RSA and AES provider:
+
+```c
+CryptAcquireContext(
+    &hCryptProv,
+    NULL,
+    MS_ENHANCED_PROV,
+    PROV_RSA_AES,
+    0
+)
+```
+
+If the default key container does not exist, it attempts to create one using `CRYPT_NEWKEYSET`.
+
+### 3. Hash the user input
+
+It creates a SHA-256 hash and hashes the input bytes:
+
+```c
+CryptCreateHash(hCryptProv, CALG_SHA_256, ...);
+CryptHashData(hHash, (BYTE *)cryptoKey, strlen(cryptoKey), 0);
+```
+
+### 4. Derive an AES key
+
+It derives an AES-256 session key from the completed SHA-256 hash:
+
+```c
+CryptDeriveKey(hCryptProv, CALG_AES_256, hHash, 0, &hKey);
+```
+
+### 5. Encrypt and print
+
+The fixed plaintext is encrypted:
+
+```c
+CryptEncrypt(
+    hKey,
+    NULL,
+    1,                 /* final block */
+    0,
+    encrypted,
+    &encryptedLen,
+    sizeof(encrypted)
+);
+```
+
+The `Final` argument is set, so CryptoAPI applies the required block padding. The ciphertext is then printed with the project helper:
+
+```c
+printBytesLine(encrypted, encryptedLen);
+```
+
+Finally, the key, hash, and provider context are destroyed or released.
+
+## Security observations
+
+- **Weak password-based key derivation:** A single SHA-256 operation is used to turn the input into an AES key. There is no salt and no deliberately expensive password KDF such as PBKDF2, scrypt, or Argon2. Low-entropy passwords can therefore be tested quickly in an offline guessing attack.
+- **Deterministic encryption:** No random IV is explicitly generated or configured. CryptoAPI-derived AES keys generally begin with provider defaults, commonly CBC mode with a zero IV. Reusing the same input key for the same plaintext is therefore likely to produce identical ciphertext.
+- **No authentication:** The code provides encryption only. It has no MAC or authenticated-encryption mode, so ciphertext modification may not be detected.
+- **Input truncation bug:** The final input character is removed even when it is not a newline.
+- **Persistent key-container side effect:** The code may create a default persistent CryptoAPI key container even though it only needs temporary hashing and symmetric encryption. `CRYPT_VERIFYCONTEXT` would normally be more appropriate for this use.
+- **Secrets are not erased:** The input key and plaintext remain in process memory after use. The internal CryptoAPI key is destroyed, but the input buffer is not securely cleared.
+- **Error paths call `exit(1)`:** Failures terminate the entire process immediately rather than returning an error. Resources acquired before some failures are not explicitly released, although the operating system reclaims them when the process exits.
+- **Buffer capacity is sufficient for this fixed plaintext:** The 200-byte encryption buffer is much larger than needed, so there is no apparent overflow in the current fixed-string use case.
+
+Overall, this is a simple demonstration of Windows CryptoAPI password-derived AES encryption, not a robust design for protecting sensitive data.

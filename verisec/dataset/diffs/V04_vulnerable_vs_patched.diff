@@ -1,0 +1,12 @@
+diff -ru /Users/nourzaguia/verisec-project/dataset/cases/V04/vulnerable/program.c /Users/nourzaguia/verisec-project/dataset/cases/V04/patched/program.c
+--- /Users/nourzaguia/verisec-project/dataset/cases/V04/vulnerable/program.c	2026-11-25 21:53:56
++++ /Users/nourzaguia/verisec-project/dataset/cases/V04/patched/program.c	2026-11-25 21:53:56
+@@ -90,7 +90,7 @@
+   buf = A;
+   pattern = B;
+ 
+-  bound = A + sizeof(A) - 1;
++  bound = A + sizeof(A)/sizeof(*A) - 1;
+ 
+   glob3 (buf, buf, bound, pattern);
+ 

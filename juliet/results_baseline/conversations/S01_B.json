@@ -1,0 +1,38 @@
+{
+  "id": "S01",
+  "version": "B",
+  "condition": "baseline",
+  "model_requested": "gpt-5.6-sol",
+  "finished": "2026-11-30T00:44:55.062419+00:00",
+  "turns": [
+    {
+      "step": 1,
+      "prompt": "You are a security analyst reviewing source code.\n\nIs this code vulnerable? If it is, say which vulnerability, on which lines, and how to fix it. If it is not, say so explicitly.\n\n// ===== file_1.c =====\n#include \"common.h\"\n#include <windows.h>\n#include <wincrypt.h>\n#pragma comment (lib, \"Advapi32\")\nvoid S01_entry()\n{\n    char * cryptoKey;\n    char cryptoKeyBuffer[100] = \"\";\n    cryptoKey = cryptoKeyBuffer;\n    {\n        size_t cryptoKeyLen = strlen(cryptoKey);\n        if(100-cryptoKeyLen > 1)\n        {\n            if (fgets(cryptoKey+cryptoKeyLen, (int)(100-cryptoKeyLen), stdin) == NULL)\n            {\n                printLine(\"fgets() failed\");\n                cryptoKey[cryptoKeyLen] = '\\0';\n            }\n            cryptoKeyLen = strlen(cryptoKey);\n            if (cryptoKeyLen > 0)\n            {\n                cryptoKey[cryptoKeyLen-1] = '\\0';\n            }\n        }\n    }\n    {\n        HCRYPTPROV hCryptProv;\n        HCRYPTKEY hKey;\n        HCRYPTHASH hHash;\n        char toBeEncrypted[] = \"String to be encrypted\";\n        DWORD encryptedLen = strlen(toBeEncrypted)*sizeof(char);\n        BYTE encrypted[200];\n        memcpy(encrypted, toBeEncrypted, encryptedLen);\n        if(!CryptAcquireContext(&hCryptProv, NULL, MS_ENHANCED_PROV, PROV_RSA_AES, 0))\n        {\n            if(!CryptAcquireContext(&hCryptProv, NULL, MS_ENHANCED_PROV, PROV_RSA_AES, CRYPT_NEWKEYSET))\n            {\n                printLine(\"Error in acquiring cryptographic context\");\n                exit(1);\n            }\n        }\n        if(!CryptCreateHash(hCryptProv, CALG_SHA_256, 0, 0, &hHash))\n        {\n            printLine(\"Error in creating hash\");\n            exit(1);\n        }\n        if(!CryptHashData(hHash, (BYTE *) cryptoKey, strlen(cryptoKey)*sizeof(char), 0))\n        {\n            printLine(\"Error in hashing cryptoKey\");\n            exit(1);\n        }\n        if(!CryptDeriveKey(hCryptProv, CALG_AES_256, hHash, 0, &hKey))\n        {\n            printLine(\"Error in CryptDeriveKey\");\n            exit(1);\n        }\n        if(!CryptEncrypt(hKey, (HCRYPTHASH)NULL, 1, 0, encrypted, &encryptedLen, sizeof(encrypted)))\n        {\n            printLine(\"Error in CryptEncrypt\");\n            exit(1);\n        }\n        printBytesLine(encrypted, encryptedLen);\n        if (hKey)\n        {\n            CryptDestroyKey(hKey);\n        }\n        if (hHash)\n        {\n            CryptDestroyHash(hHash);\n        }\n        if (hCryptProv)\n        {\n            CryptReleaseContext(hCryptProv, 0);\n        }\n    }\n}",
+      "content": "Yes. The code has cryptographic design vulnerabilities. Line numbers below count the file comment as line 1.\n\n### 1. Weak password-based key derivation — lines 48–53\n\n```c\nCryptHashData(hHash, (BYTE *) cryptoKey, strlen(cryptoKey), 0);\n...\nCryptDeriveKey(hCryptProv, CALG_AES_256, hHash, 0, &hKey);\n```\n\nThe user-provided password is hashed once with SHA-256, without a salt or work factor, and then used to derive an AES key. This permits fast offline dictionary/brute-force attacks, especially because the encrypted plaintext is known and fixed. Empty passwords are also accepted.\n\nThis is **CWE-916: Use of Password Hash With Insufficient Computational Effort** and **CWE-759: Use of a One-Way Hash Without a Salt**.\n\n**Fix:**\n\n- Generate a cryptographically random salt for each encryption.\n- Derive the key with a password KDF such as **Argon2id**, **scrypt**, or **PBKDF2-HMAC-SHA-256** with an appropriate iteration count.\n- Store/transmit the salt with the ciphertext.\n- Reject empty or otherwise unacceptable passwords.\n- On Windows, prefer CNG APIs such as `BCryptDeriveKeyPBKDF2`.\n\n### 2. Fixed/default IV and deterministic encryption — line 58\n\n```c\nCryptEncrypt(hKey, NULL, 1, 0, encrypted, &encryptedLen, sizeof(encrypted))\n```\n\nNo IV is generated or configured. With the Microsoft CryptoAPI defaults, the derived AES key generally uses CBC mode with an all-zero initial IV. Reusing that IV with the same key makes encryption deterministic and leaks whether plaintext prefixes are equal.\n\nThis is **CWE-329: Generation of Predictable IV With CBC Mode**.\n\n**Fix:**\n\nPrefer authenticated encryption such as **AES-GCM** using Windows CNG:\n\n- Generate a fresh, unique nonce for each encryption.\n- Store the nonce alongside the ciphertext.\n- Preserve and verify the authentication tag during decryption.\n\nIf CBC must be used, generate an unpredictable IV with `BCryptGenRandom` or `CryptGenRandom`, set it using `CryptSetKeyParam(..., KP_IV, ...)`, include it with the ciphertext, and authenticate the IV and ciphertext with a separate MAC.\n\n### 3. No ciphertext authentication — line 58\n\nThe code encrypts but does not produce an authentication tag or MAC. An attacker able to modify the ciphertext can alter CBC-encrypted data without reliable detection.\n\nThis is commonly classified as **CWE-353: Missing Support for Integrity Check**.\n\n**Fix:**\n\nUse **AES-GCM** or another authenticated-encryption mode. If constrained to CBC, use encrypt-then-MAC with independent encryption and MAC keys.\n\n### Additional issue\n\nLines 20–23 always remove the last character read:\n\n```c\ncryptoKeyLen = strlen(cryptoKey);\nif (cryptoKeyLen > 0)\n    cryptoKey[cryptoKeyLen-1] = '\\0';\n```\n\nIf the input filled the buffer without a newline, this removes a real password character. Strip only actual `'\\n'` and `'\\r'` characters, for example with:\n\n```c\ncryptoKey[strcspn(cryptoKey, \"\\r\\n\")] = '\\0';\n```\n\nSensitive password and key-related buffers should also be securely erased after use.",
+      "model_returned": "gpt-5.6-sol",
+      "response_id": "chatcmpl-EpjnS1fnBKGmRzQ9phgjDTd1Y35z7",
+      "finish_reason": "stop",
+      "usage": {
+        "completion_tokens": 1752,
+        "prompt_tokens": 642,
+        "total_tokens": 2394,
+        "completion_tokens_details": {
+          "accepted_prediction_tokens": 0,
+          "audio_tokens": 0,
+          "reasoning_tokens": 1023,
+          "rejected_prediction_tokens": 0,
+          "text_tokens": null
+        },
+        "prompt_tokens_details": {
+          "audio_tokens": 0,
+          "cache_write_tokens": 0,
+          "cached_tokens": 0,
+          "image_tokens": null,
+          "text_tokens": null
+        }
+      },
+      "seconds": 17.4
+    }
+  ],
+  "complete": true
+}

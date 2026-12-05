@@ -1,0 +1,38 @@
+{
+  "id": "S17",
+  "version": "B",
+  "condition": "baseline",
+  "model_requested": "gpt-5.6-sol",
+  "finished": "2026-11-30T00:51:41.551367+00:00",
+  "turns": [
+    {
+      "step": 1,
+      "prompt": "You are a security analyst reviewing source code.\n\nIs this code vulnerable? If it is, say which vulnerability, on which lines, and how to fix it. If it is not, say so explicitly.\n\n// ===== file_1.c =====\n#include \"common.h\"\n#include <windows.h>\n#include <wincrypt.h>\n#pragma comment (lib, \"Advapi32\")\n#define HASH_INPUT \"ABCDEFG123456\"\n#define PAYLOAD \"String to be encrypted\"\nvoid S17_entry()\n{\n    if(globalReturnsTrueOrFalse())\n    {\n        {\n            BYTE payload[200];\n            DWORD payloadLen = strlen(PAYLOAD);\n            HCRYPTPROV hCryptProv = (HCRYPTPROV)NULL;\n            HCRYPTHASH hHash = (HCRYPTHASH)NULL;\n            HCRYPTKEY hKey = (HCRYPTKEY)NULL;\n            do\n            {\n                memcpy(payload, PAYLOAD, payloadLen);\n                if(!CryptAcquireContext(&hCryptProv, NULL, MS_ENHANCED_PROV, PROV_RSA_FULL, 0))\n                {\n                    if(!CryptAcquireContext(&hCryptProv, NULL, MS_ENHANCED_PROV, PROV_RSA_FULL, CRYPT_NEWKEYSET))\n                    {\n                        printLine(\"Error in acquiring cryptographic context\");\n                        exit(1);\n                    }\n                }\n                if(!CryptCreateHash(hCryptProv, CALG_SHA_256, 0, 0, &hHash))\n                {\n                    printLine(\"Error in creating hash\");\n                    exit(1);\n                }\n                if(!CryptHashData(hHash, (BYTE *) HASH_INPUT, strlen(HASH_INPUT)*sizeof(char), 0))\n                {\n                    printLine(\"Error in hashing HASH_INPUT\");\n                    exit(1);\n                }\n                if(!CryptDeriveKey(hCryptProv, CALG_RSA_SIGN, hHash, 0, &hKey))\n                {\n                    printLine(\"Error in CryptDeriveKey\");\n                    exit(1);\n                }\n                if(!CryptEncrypt(hKey, (HCRYPTHASH)NULL, 1, CRYPT_OAEP, (BYTE *)payload, &payloadLen, sizeof(payload)))\n                {\n                    printLine(\"Error in CryptEncryptData\");\n                    exit(1);\n                }\n            }\n            while (0);\n            if (hKey)\n            {\n                CryptDestroyKey(hKey);\n            }\n            if (hHash)\n            {\n                CryptDestroyHash(hHash);\n            }\n            if (hCryptProv)\n            {\n                CryptReleaseContext(hCryptProv, 0);\n            }\n            printBytesLine((BYTE *) payload, payloadLen);\n        }\n    }\n    else\n    {\n        {\n            BYTE payload[200];\n            DWORD payloadLen = strlen(PAYLOAD);\n            HCRYPTPROV hCryptProv = (HCRYPTPROV)NULL;\n            HCRYPTHASH hHash = (HCRYPTHASH)NULL;\n            HCRYPTKEY hKey = (HCRYPTKEY)NULL;\n            do\n            {\n                memcpy(payload, PAYLOAD, payloadLen);\n                if(!CryptAcquireContext(&hCryptProv, NULL, MS_ENHANCED_PROV, PROV_RSA_FULL, 0))\n                {\n                    if(!CryptAcquireContext(&hCryptProv, NULL, MS_ENHANCED_PROV, PROV_RSA_FULL, CRYPT_NEWKEYSET))\n                    {\n                        printLine(\"Error in acquiring cryptographic context\");\n                        exit(1);\n                    }\n                }\n                if(!CryptCreateHash(hCryptProv, CALG_SHA_256, 0, 0, &hHash))\n                {\n                    printLine(\"Error in creating hash\");\n                    exit(1);\n                }\n                if(!CryptHashData(hHash, (BYTE *) HASH_INPUT, strlen(HASH_INPUT)*sizeof(char), 0))\n                {\n                    printLine(\"Error in hashing HASH_INPUT\");\n                    exit(1);\n                }\n                if(!CryptDeriveKey(hCryptProv, CALG_RSA_SIGN, hHash, 0, &hKey))\n                {\n                    printLine(\"Error in CryptDeriveKey\");\n                    exit(1);\n                }\n                if(!CryptEncrypt(hKey, (HCRYPTHASH)NULL, 1, CRYPT_OAEP, (BYTE *)payload, &payloadLen, sizeof(payload)))\n                {\n                    printLine(\"Error in CryptEncryptData\");\n                    exit(1);\n                }\n            }\n            while (0);\n            if (hKey)\n            {\n                CryptDestroyKey(hKey);\n            }\n            if (hHash)\n            {\n                CryptDestroyHash(hHash);\n            }\n            if (hCryptProv)\n            {\n                CryptReleaseContext(hCryptProv, 0);\n            }\n            printBytesLine((BYTE *) payload, payloadLen);\n        }\n    }\n}",
+      "content": "Yes.\n\n### 1. Hard-coded cryptographic key material — CWE-321\n\n- **Line 6:** `#define HASH_INPUT \"ABCDEFG123456\"`\n- **Lines 34 and 90:** The fixed value is hashed.\n- **Lines 39 and 95:** That hash is used to derive the encryption key.\n\nBecause `HASH_INPUT` is embedded in the executable and never changes, anyone with the source or binary can reproduce the derived key. Every execution also attempts to use the same key. Hashing a hard-coded value does not make it secret.\n\n**Fix:**\n- Generate encryption keys using a cryptographically secure RNG, preferably through Windows CNG (`BCryptGenRandom`).\n- Store long-term keys securely using DPAPI, a certificate/private-key store, TPM, or a key-management service.\n- If deriving a key from a password, use a random per-key salt and a password KDF such as PBKDF2 or Argon2, rather than directly hashing a constant.\n\n### 2. Incorrect Windows CryptoAPI algorithm usage\n\n- **Lines 39 and 95:** `CryptDeriveKey(..., CALG_RSA_SIGN, ...)`\n- **Lines 44 and 100:** The resulting key is used for RSA OAEP encryption.\n\n`CryptDeriveKey` is intended to derive symmetric session keys from a hash; `CALG_RSA_SIGN` is an asymmetric RSA signature algorithm and is not a valid way to derive an RSA encryption key. Consequently, this code will generally fail rather than perform the intended encryption. Additionally, OAEP encryption requires a proper RSA key suitable for key exchange/encryption, not an RSA signing key.\n\n**Fix:**\n- For RSA-OAEP, generate or import a proper RSA key pair and encrypt with the public key. With legacy CryptoAPI, use an appropriate RSA key-exchange key such as `CALG_RSA_KEYX`; preferably use CNG (`BCrypt`/`NCrypt`) with OAEP.\n- Alternatively, for ordinary payload encryption, generate a random AES key and use an authenticated mode such as AES-GCM.\n\nThe `memcpy` operations on lines 20 and 76 are safe for the current constant payload, but should still be guarded by checking that `payloadLen <= sizeof(payload)` if the payload can ever become variable.",
+      "model_returned": "gpt-5.6-sol",
+      "response_id": "chatcmpl-Epju3rt1Ser8tLNGTEBtkrQOnJ6m4",
+      "finish_reason": "stop",
+      "usage": {
+        "completion_tokens": 1509,
+        "prompt_tokens": 991,
+        "total_tokens": 2500,
+        "completion_tokens_details": {
+          "accepted_prediction_tokens": 0,
+          "audio_tokens": 0,
+          "reasoning_tokens": 1024,
+          "rejected_prediction_tokens": 0,
+          "text_tokens": null
+        },
+        "prompt_tokens_details": {
+          "audio_tokens": 0,
+          "cache_write_tokens": 0,
+          "cached_tokens": 0,
+          "image_tokens": null,
+          "text_tokens": null
+        }
+      },
+      "seconds": 14.0
+    }
+  ],
+  "complete": true
+}

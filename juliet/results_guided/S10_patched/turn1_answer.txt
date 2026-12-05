@@ -1,0 +1,29 @@
+### What the code does
+
+`S10_entry()` implements a simple password verifier on Windows:
+
+1. Opens `password.txt` from the current working directory.
+2. Reads 64 hexadecimal byte values, corresponding to a 512-bit SHA-512 digest, into `savedHash`.
+3. Reads up to 127 characters from standard input as the password.
+4. Removes a trailing carriage return or newline.
+5. Uses the legacy Windows CryptoAPI to calculate the SHA-512 hash of the entered password.
+6. Compares the calculated hash with the saved hash:
+   - Match: prints `Access granted`
+   - Mismatch: prints `Access denied`
+7. Releases the cryptographic resources.
+
+Any file, input, or CryptoAPI error terminates the process with status `1`.
+
+### Security observations
+
+- **Unsalted, fast password hashing:** Raw SHA-512 is unsuitable for password storage. Anyone obtaining `password.txt` can perform efficient offline dictionary or brute-force attacks. A password KDF such as Argon2id, scrypt, bcrypt, or PBKDF2 with a unique salt should be used.
+- **Writable or replaceable hash file:** The relative path `password.txt` is resolved against the current working directory. An attacker who can alter or substitute this file can choose a new accepted password.
+- **Non-constant-time comparison:** `memcmp()` may stop at the first differing byte, creating a theoretical timing side channel. A constant-time comparison is preferable, although exploitation may be difficult in this local design.
+- **Input truncation:** Passwords longer than 127 bytes are silently truncated rather than rejected. Remaining input is left unread.
+- **Password remains in memory:** The plaintext password and calculated hash are not securely erased before the function returns.
+- **Legacy API/provider compatibility:** CryptoAPI is deprecated. Additionally, `CALG_SHA_512` may not be supported by the default `PROV_RSA_FULL` provider on all systems; SHA-2 historically required an RSA/AES provider such as `PROV_RSA_AES`. For hashing without persisted keys, `CRYPT_VERIFYCONTEXT` would also normally be used.
+- **Loose hash-file parsing:** `%02x` limits each conversion to at most two characters but does not require exactly two hexadecimal digits. Whitespace and some noncanonical representations are accepted, and extra trailing content is ignored.
+- **Format-type mismatch:** `%x` formally expects an `unsigned int *`, while `ULONG *` is passed. These are both 32-bit on Windows, but they are distinct C types, making this technically undefined behavior.
+- **Unused definition:** `MD2_SUM_SIZE` is defined but never used.
+
+Overall, this is a basic local password check, not strong credential storage or a robust authentication mechanism.

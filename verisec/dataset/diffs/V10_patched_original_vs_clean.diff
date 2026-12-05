@@ -1,0 +1,183 @@
+--- /Users/nourzaguia/verisec-project/verisec/programs/apps/bind/CVE-2001-0011/nslookupComplain/big_ok.c	2026-11-25 21:48:00
++++ /Users/nourzaguia/verisec-project/dataset/cases/V10/patched/program.c	2026-11-25 21:54:06
+@@ -1,23 +1,18 @@
+-#include "../bind.h"
++#include "defs.h"
+ 
+-extern int nondet_int();
++extern int input_int();
+ 
+-/* Avoid mallocing databufs and namebufs. */
+ struct databuf dummybuf;
+ struct namebuf dummyNameBuf;
+ struct databuf dummybuf2;
+ 
+ struct	timeval tt;
+ 
+-/* Another completely unsound stub brought to you by the Verisec Project. */
+ const char *p_type (int type)
+ {
+   return NULL;
+ }
+ 
+-/* Since I'm not providing a complete model, this'll complain about some
+- * invalid pointer dereferences.
+- */
+ int haveComplained (const char *tag1,
+                     const char *tag2)
+ {
+@@ -38,18 +33,17 @@
+         prev->next = next;
+       else
+         List = next;
+-      //free((char*) cur);
+       cur = prev;
+     } else if ((tag1 == cur->tag1) && (tag2 == cur->tag2)) {
+       r++;
+     }
+   }
+   if (!r) {
+-    cur = &dummy;//(struct complaint *)malloc(sizeof(struct complaint));
++    cur = &dummy;
+     if (cur) {
+       cur->tag1 = tag1;
+       cur->tag2 = tag2;
+-      cur->expire = tt.tv_sec + INIT_REFRESH;	/* "10:00" */
++      cur->expire = tt.tv_sec + INIT_REFRESH;
+       cur->next = NULL;
+       if (prev)
+         prev->next = cur;
+@@ -62,11 +56,11 @@
+ }
+ 
+ static void
+-nslookupComplain(const char *sysloginfo, 
+-                 const char *net_queryname, 
+-                 const char *complaint, 
+-                 const char *net_dname, 
+-                 const struct databuf *a_rr, 
++nslookupComplain(const char *sysloginfo,
++                 const char *net_queryname,
++                 const char *complaint,
++                 const char *net_dname,
++                 const struct databuf *a_rr,
+                  const struct databuf *nsdp)
+ {
+   char queryname[INSZ+1], dname[INSZ+1];
+@@ -78,22 +72,21 @@
+   queryname[(sizeof queryname) - 1] = EOS;
+   strncpy(dname, net_dname, sizeof dname);
+   dname[(sizeof dname) - 1] = EOS;
+-  
++
+   if (sysloginfo && queryname && !haveComplained(queryname, complaint)) {
+     char buf[BUFSZ];
+-    
++
+     a = ns = (char *)NULL;
+     print_a = (a_rr->d_type == T_A);
+     a_type = p_type(a_rr->d_type);
+-    
+-    /* OK */
+-    r_strncpy (buf, sysloginfo, BUFSZ);
++
++    strncpy (buf, sysloginfo, BUFSZ);
+   }
+ }
+ 
+ int
+ match(struct databuf *dp,
+-      int class, 
++      int class,
+       int type)
+ {
+   if (dp->d_class != class && class != C_ANY)
+@@ -103,7 +96,6 @@
+   return (1);
+ }
+ 
+-/* Really dumb stub. */
+ struct namebuf *
+ nlookup(const char *name,
+ 	struct hashbuf **htpp,
+@@ -111,8 +103,6 @@
+ 	int insert)
+ {
+   dummyNameBuf.n_data = &dummybuf2;
+-  /* I suspect SatAbs assumes globals are initialized to 0 -- I really
+-     shouldn't need to be hard-wiring these. - Tom */
+   dummybuf2.d_type = T_NS;
+   dummybuf2.d_zone = 1;
+   return &dummyNameBuf;
+@@ -122,10 +112,9 @@
+ findMyZone(struct namebuf *np,
+            int class)
+ {
+-  return nondet_int ();
++  return input_int ();
+ }
+ 
+-
+ int
+ nslookup(struct databuf *nsp[],
+          struct qinfo *qp,
+@@ -143,7 +132,6 @@
+   int oldn, naddr, class, found_arr, potential_ns;
+   time_t curtime;
+ 
+-
+   potential_ns = 0;
+   n = qp->q_naddr;
+   naddr = n;
+@@ -161,8 +149,6 @@
+       }
+     }
+ 
+-    /* Heap-allocated pointers seem to break SatAbs. */
+-    /*tmphtp = ((nsdp->d_flags & DB_F_HINT) ?fcachetab :hashtab);*/
+     np = nlookup(dname, &tmphtp, &fname, 1);
+     if (np == NULL) {
+       found_arr = 0;
+@@ -170,13 +156,10 @@
+     }
+     if (fname != dname) {
+       if (findMyZone(np, class) == DB_Z_CACHE) {
+-        assert (np != NULL);
+-        for (; np != NULL; /*np = np_parent(np)*/) {
++        for (; np != NULL;  ) {
+           for (dp = np->n_data; dp; dp = dp->d_next) {
+             if (match(dp, class, T_NS)) {
+-              /* SatAbs won't accept just "if (dp->d_zone)" :-/ */
+               if (dp->d_zone != 0) {
+-                //assert (0);
+                 static char *complaint =
+                   "Glue A RR missing";
+                 nslookupComplain(sysloginfo,
+@@ -198,18 +181,16 @@
+         continue;
+       }
+     }
+-    
++
+     break;
+   }
+ 
+-  /* Totally bogus GOTO targets. */
+  need_sysquery:
+  skipserver:
+   return (n - naddr);
+ 
+ }
+ 
+-
+ int main ()
+ {
+   struct databuf *nsp[2];
+@@ -222,7 +203,6 @@
+ 
+   sysloginfo[INSZ-1] = EOS;
+   syslogdname[INSZ-1] = EOS;
+-  
+ 
+   nslookup(nsp,
+            &qp,

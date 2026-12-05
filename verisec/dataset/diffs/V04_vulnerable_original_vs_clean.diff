@@ -1,0 +1,95 @@
+--- /Users/nourzaguia/verisec-project/verisec/programs/apps/NetBSD-libc/CVE-2006-6652/glob3/glob3_ptr_bad.c	2026-11-25 21:48:00
++++ /Users/nourzaguia/verisec-project/dataset/cases/V04/vulnerable/program.c	2026-11-25 21:53:56
+@@ -1,4 +1,4 @@
+-#include "../glob.h"
++#include "defs.h"
+ 
+ struct dirent {
+   char    d_name[MAXNAMLEN + 1];
+@@ -25,36 +25,30 @@
+   int error;
+   char buf[MAXPATHLEN];
+ 
+-
+   *pathend = EOS;
+-	    
+-  if (nondet_int()) {
+-    if (nondet_int()) {
++
++  if (input_int()) {
++    if (input_int()) {
+       if (g_Ctoc(pathbuf, buf, sizeof(buf)))
+         return (GLOB_ABORTED);
+-      if (nondet_int())
++      if (input_int())
+         return (GLOB_ABORTED);
+     }
+-    
+-    if (nondet_int())
++
++    if (input_int())
+       return (GLOB_ABORTED);
+-    
++
+     return(0);
+   }
+-  
++
+   error = 0;
+-  while (nondet_int()) {
++  while (input_int()) {
+     char *sc;
+     Char *dc;
+     Char *old;
+ 
+-    /* Initial DOT must be matched literally. */
+     if (dp.d_name[0] == DOT && *pattern != DOT)
+       continue;
+-    /*
+-     * The resulting string contains EOS, so we can
+-     * use the pathlim character, if it is the nul
+-     */
+     for (sc = dp.d_name, dc = pathend;;)
+       if (dc > pathlim) break;
+       else {
+@@ -62,21 +56,11 @@
+         old = dc;
+         dc++;
+         sc++;
+-        /* BAD */
+         if (*old == EOS) break;
+       }
+-      
+-    
+-    /*
+-     * Have we filled the buffer without seeing EOS?
+-     */
++
+     if (dc > pathlim && *pathlim != EOS) {
+-      /*
+-       * Abort when requested by caller, otherwise
+-       * reset pathend back to last SEP and continue
+-       * with next dir entry.
+-       */
+-      if (nondet_int()) {
++      if (input_int()) {
+         error = GLOB_ABORTED;
+         break;
+       }
+@@ -86,14 +70,10 @@
+       }
+     }
+ 
+-    /* match is scary */
+-    if (/*!match(pathend, pattern, restpattern)*/nondet_int()) {
++    if ( input_int()) {
+       *pathend = EOS;
+       continue;
+-    }/*
+-    error = glob2(pathbuf, --dc, pathlim, restpattern, pglob, limit);
+-    if (error)
+-    break;*/
++    }
+   }
+ 
+   return error;

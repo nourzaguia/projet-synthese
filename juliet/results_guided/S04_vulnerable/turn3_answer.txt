@@ -1,0 +1,151 @@
+Below is a complete corrected implementation. It replaces manual key derivation and unauthenticated AES encryption with Windows DPAPI, which provides OS-managed keys, randomized encryption, and integrity protection. On failure, no plaintext is printed.
+
+### `common.h`
+
+```c
+#ifndef COMMON_H
+#define COMMON_H
+
+#include <stddef.h>
+
+void printBytesLine(const unsigned char *data, size_t length);
+
+#endif
+```
+
+### `common.c`
+
+```c
+#include "common.h"
+
+#include <stdio.h>
+
+void printBytesLine(const unsigned char *data, size_t length)
+{
+    size_t i;
+
+    if (data == NULL && length != 0)
+    {
+        return;
+    }
+
+    for (i = 0; i < length; ++i)
+    {
+        printf("%02X", data[i]);
+    }
+
+    putchar('\n');
+}
+```
+
+### `file_1.c`
+
+```c
+#include "common.h"
+
+#include <windows.h>
+#include <wincrypt.h>
+
+#include <stdio.h>
+
+#pragma comment(lib, "crypt32.lib")
+
+#define PAYLOAD "plaintext"
+
+void S04_entry(void)
+{
+    /*
+     * Size the buffer directly from the literal rather than copying it into
+     * an arbitrary fixed-size destination.
+     */
+    char payload[] = PAYLOAD;
+
+    DATA_BLOB plaintext;
+    DATA_BLOB protectedData;
+
+    BOOL encryptionSucceeded = FALSE;
+    DWORD errorCode = ERROR_SUCCESS;
+
+    plaintext.pbData = (BYTE *)payload;
+    plaintext.cbData = (DWORD)(sizeof(payload) - 1);
+
+    protectedData.pbData = NULL;
+    protectedData.cbData = 0;
+
+    /*
+     * DPAPI:
+     * - uses keys managed by Windows rather than a hard-coded key;
+     * - handles randomization internally;
+     * - protects ciphertext integrity;
+     * - binds the data to the current Windows user by default;
+     * - avoids displaying UI because this function may run unattended.
+     */
+    encryptionSucceeded = CryptProtectData(
+        &plaintext,
+        L"Protected application payload",
+        NULL,                       /* No hard-coded optional entropy. */
+        NULL,
+        NULL,
+        CRYPTPROTECT_UI_FORBIDDEN,
+        &protectedData
+    );
+
+    if (!encryptionSucceeded)
+    {
+        errorCode = GetLastError();
+
+        /*
+         * Fail closed: report the error, but do not print the plaintext as
+         * though it were encrypted output.
+         */
+        fprintf(
+            stderr,
+            "CryptProtectData failed with Windows error %lu.\n",
+            (unsigned long)errorCode
+        );
+    }
+    else
+    {
+        printBytesLine(
+            protectedData.pbData,
+            (size_t)protectedData.cbData
+        );
+    }
+
+    /*
+     * Remove the plaintext from writable stack memory. The compiler-provided
+     * SecureZeroMemory implementation is designed not to be optimized away.
+     */
+    SecureZeroMemory(payload, sizeof(payload));
+
+    if (protectedData.pbData != NULL)
+    {
+        /*
+         * CryptProtectData allocates the output with LocalAlloc.
+         */
+        SecureZeroMemory(
+            protectedData.pbData,
+            protectedData.cbData
+        );
+        LocalFree(protectedData.pbData);
+        protectedData.pbData = NULL;
+        protectedData.cbData = 0;
+    }
+}
+```
+
+### Optional `main.c`
+
+If a standalone executable is required:
+
+```c
+void S04_entry(void);
+
+int main(void)
+{
+    S04_entry();
+    return 0;
+}
+```
+
+The resulting ciphertext can later be recovered with `CryptUnprotectData` under the same Windows user context. This approach is suitable for protecting local data; a protocol requiring cross-machine or cross-user decryption should instead use an authenticated construction such as AES-GCM with keys obtained from a secure key-management system.

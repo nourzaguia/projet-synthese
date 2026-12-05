@@ -1,0 +1,19 @@
+--- /Users/nourzaguia/verisec-project/verisec/programs/apps/sendmail/CVE-2001-0653/tTflag/tTflag_arr_one_loop_bad.c	2026-11-25 21:48:00
++++ /Users/nourzaguia/verisec-project/dataset/cases/V12/vulnerable/program.c	2026-11-25 21:54:06
+@@ -1,6 +1,7 @@
++#include "support.h"
+ int main (void)
+ {
+-  char in[11]; // = "3277192070";
++  char in[11];
+   char *s;
+   unsigned char c;
+   int i, j;
+@@ -17,7 +18,5 @@
+     idx_in++;
+     c = in[idx_in];
+   }
+-  /* BAD */
+-  assert (i >= 0);
+   return 0;
+ }

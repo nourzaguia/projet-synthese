@@ -1,0 +1,87 @@
+## Overview
+
+This Windows-specific code encrypts a fixed string using AES-256 through the legacy Microsoft CryptoAPI. The encryption key is derived from the hardcoded text `"abc123XYZ"`, and the resulting ciphertext is printed.
+
+## Execution flow
+
+### `M08_entry()` in `file_1.c`
+
+1. Creates a 100-byte stack buffer.
+2. Copies the compile-time constant:
+
+   ```c
+   #define KEY_TEXT "abc123XYZ"
+   ```
+
+   into that buffer using `strcpy`.
+3. Sets `cryptoKey` to point to the buffer.
+4. Passes the address of that pointer to `M08_bUse()`:
+
+   ```c
+   M08_bUse(&cryptoKey);
+   ```
+
+The extra pointer indirection is unnecessary but valid because `M08_bUse()` is called synchronously while the buffer remains in scope.
+
+### `M08_bUse()` in `file_2.c`
+
+The function recovers the key string from the `void *` argument, then:
+
+1. Defines the plaintext:
+
+   ```text
+   String to be encrypted
+   ```
+
+   The terminating NUL byte is not included in the encrypted data.
+
+2. Acquires a CryptoAPI provider context using the Microsoft Enhanced RSA and AES provider:
+   - First attempts to open the default key container.
+   - If that fails, attempts to create one with `CRYPT_NEWKEYSET`.
+   - Exits the process if both attempts fail.
+
+3. Creates a SHA-256 hash object.
+
+4. Hashes the hardcoded key string `"abc123XYZ"`.
+
+5. Uses `CryptDeriveKey()` to derive an AES-256 key from that hash.
+
+6. Calls `CryptEncrypt()` with `Final` set to true:
+   - CryptoAPI adds final-block padding.
+   - The ciphertext is written into the 200-byte `encrypted` buffer.
+   - Default provider parameters are used; for AES this is normally CBC mode with an initially zero IV unless explicitly changed.
+
+7. Prints the ciphertext using `printBytesLine()`.
+
+8. Destroys the key and hash handles and releases the provider context.
+
+## Security observations
+
+- **Hardcoded cryptographic secret:**  
+  `"abc123XYZ"` is embedded directly in the executable and can be recovered through source inspection, binary string extraction, or reverse engineering.
+
+- **Weak secret:**  
+  The value is short and human-readable. Hashing it with SHA-256 does not make it resistant to dictionary or brute-force attacks.
+
+- **No password-based KDF:**  
+  `CryptDeriveKey()` is being fed a single unsalted SHA-256 hash. There is no iteration count or memory-hard derivation such as PBKDF2, scrypt, or Argon2.
+
+- **No random IV is configured:**  
+  The code does not call `CryptSetKeyParam()` to install a random IV. With the normal CryptoAPI AES defaults, repeated encryption of the same plaintext with the same key will produce the same ciphertext.
+
+- **No authentication/integrity protection:**  
+  Plain AES encryption does not detect ciphertext modification. An authenticated mode such as AES-GCM, or encryption combined with a secure MAC, should be used.
+
+- **Legacy API:**  
+  CryptoAPI is deprecated for new development. Microsoft recommends the Cryptography API: Next Generation, or CNG (`BCrypt*`/`NCrypt*`).
+
+- **Unsafe copy pattern:**  
+  `strcpy()` is currently safe only because the literal fits in the 100-byte buffer. If `KEY_TEXT` changes, this could become a stack-buffer overflow. A bounded copy or direct array initialization would be safer.
+
+- **Error handling exits the process:**  
+  Any cryptographic error invokes `exit(1)`. Failures after acquiring resources can also bypass cleanup. This is generally undesirable for reusable library code.
+
+- **Persistent key-container side effect:**  
+  If no default container exists, `CRYPT_NEWKEYSET` creates one. Releasing the context does not delete that container, even though this operation does not actually require persistent key storage.
+
+In short, the program is a demonstration of deriving an AES-256 key from a string and encrypting data, but it is not suitable as secure production encryption because its secret is hardcoded and weak, its IV is not randomized, and its ciphertext is unauthenticated.

@@ -1,0 +1,44 @@
+`S02_entry()` reads a user-supplied password/key from standard input, derives an AES-256 key from it, and encrypts a fixed string using the Windows CryptoAPI.
+
+### Processing flow
+
+1. **Reads the key**
+   - Uses a 100-byte stack buffer initialized to an empty string.
+   - `staticReturnsTrue()` always returns `1`, so the input branch always runs.
+   - `fgets()` reads at most 99 characters from `stdin`.
+   - The code then unconditionally removes the final character, assuming it is a newline.
+
+2. **Initializes Windows CryptoAPI**
+   - Acquires the Microsoft Enhanced cryptographic provider using `CryptAcquireContext()`.
+   - If the default key container does not exist, it attempts to create one.
+
+3. **Derives an encryption key**
+   - Creates a SHA-256 hash object.
+   - Hashes the entered key bytes.
+   - Calls `CryptDeriveKey()` to derive a 256-bit AES key from that hash.
+
+4. **Encrypts fixed plaintext**
+   - The plaintext is:
+     ```text
+     String to be encrypted
+     ```
+   - It is copied into a 200-byte buffer.
+   - `CryptEncrypt()` encrypts it in place. The final-block flag is set, so padding is added.
+   - The resulting ciphertext is printed as bytes by `printBytesLine()`.
+
+5. **Cleanup**
+   - Destroys the key and hash objects and releases the provider context.
+   - On most errors, it prints a message and terminates the process with `exit(1)`.
+
+### Security observations
+
+- **Weak password-to-key derivation:** The input is hashed once with SHA-256. There is no salt and no deliberately expensive password KDF such as PBKDF2, scrypt, or Argon2. Human-chosen passwords would therefore be vulnerable to fast offline dictionary attacks.
+- **Likely deterministic encryption:** No IV is explicitly generated or configured. CryptoAPI-derived AES keys normally begin with a default zero IV, so identical plaintext and input keys can produce identical ciphertext.
+- **No authentication:** The code performs encryption only, with no MAC or authenticated-encryption mode. Ciphertext modifications may not be detectable.
+- **Input truncation bug:** The last input character is always removed. If `fgets()` did not read a newline—for example, because the input was too long or ended at EOF—the code discards a legitimate key character.
+- **Empty keys are allowed:** An empty line results in a key derived from the SHA-256 hash of an empty string.
+- **Secret material is not erased:** The entered key remains in `cryptoKeyBuffer` on the stack until overwritten later.
+- **Unnecessary persistent key container:** Since only hashing and symmetric encryption are needed, `CRYPT_VERIFYCONTEXT` would generally be preferable to opening or creating a persistent key container.
+- **Error handling is abrupt:** Failures call `exit(1)` without reporting `GetLastError()`, which limits diagnostics. Some resources are left for process termination to clean up.
+
+In short, the function demonstrates password-derived AES encryption, but it is not a robust design for protecting real data.

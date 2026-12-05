@@ -1,0 +1,19 @@
+Line numbers below refer to the files exactly as shown.
+
+| Location | Potential vulnerability | CWE |
+|---|---|---|
+| **file_1.c:2**, used at **17–19** and **file_2.c:33–40** | **Hard-coded cryptographic key.** `"abc123XYZ"` is compiled into the executable and can be recovered through strings extraction, debugging, or reverse engineering. Hashing it before use does not conceal it. | **CWE-321: Use of Hard-coded Cryptographic Key** |
+| **file_1.c:2** | **Low-entropy key material.** The short, human-readable value is susceptible to guessing or dictionary attacks. AES-256 does not provide 256-bit security when its key originates from a weak secret. | **CWE-326: Inadequate Encryption Strength** |
+| **file_2.c:28–40** | **Insufficient password-based key derivation.** The value is processed with one SHA-256 hash and `CryptDeriveKey`, without a random salt or a deliberately expensive iteration count. If this value is intended to be password-like, offline guessing is inexpensive. Use an appropriate KDF such as PBKDF2, scrypt, or Argon2 with a random salt and suitable work factor. | **CWE-916: Use of Password Hash With Insufficient Computational Effort** |
+| **file_2.c:38–43** | **Predictable/reused IV.** The code never configures an IV with `CryptSetKeyParam`. A newly derived CryptoAPI key normally uses CBC mode with an all-zero initial IV. Reusing the same key and IV makes encryption deterministic and leaks relationships between messages. | **CWE-329: Generation of Predictable IV With CBC Mode** |
+| **file_2.c:43–48** | **Encryption without authentication.** `CryptEncrypt` provides confidentiality but no authentication tag, and no MAC is calculated. If an attacker can alter ciphertext, modifications may not be detected. An authenticated-encryption construction such as AES-GCM should be used. | **CWE-353: Missing Support for Integrity Check** |
+| **file_1.c:15–17** | **Use of an unbounded string copy.** `strcpy` does not know that the destination is 100 bytes. The current literal is short enough, so there is no overflow with the code exactly as shown, but increasing or replacing `KEY_TEXT` could introduce a stack buffer overflow. | **CWE-120: Buffer Copy Without Checking Size of Input** |
+| **file_1.c:15–20** | **Cleartext key remains in process memory.** The key is copied into a stack buffer and is not securely erased after encryption. It may remain recoverable from memory or crash dumps. The original value also remains embedded in the executable, so wiping only this buffer would not fix the hard-coded-key problem. | **CWE-316: Cleartext Storage of Sensitive Information in Memory** |
+
+### Additional security-relevant observations
+
+- **file_2.c:24–25, 30–31, 35–36, 40–41, and 45–46:** Every cryptographic error terminates the entire process with `exit(1)`. In library or service code, an attacker able to trigger such failures might cause an availability problem. Returning an error and using a common cleanup path would be safer.
+- **file_2.c:20–26:** The code opens or creates a persistent default key container even though only temporary symmetric encryption is needed. `CRYPT_VERIFYCONTEXT` would generally be more appropriate and would avoid unnecessary persistent-container and permission behavior.
+- **file_2.c:48:** Ciphertext is printed. Ciphertext is not normally secret by itself, but logging it may still be inappropriate depending on the protocol and data-retention requirements.
+
+There is **no current buffer overflow** in either the `strcpy` or `memcpy` operation with the fixed constants shown: the source strings fit their destination buffers. The `strcpy` remains a latent risk because it provides no bounds enforcement.

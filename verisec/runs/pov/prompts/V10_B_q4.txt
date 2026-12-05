@@ -1,0 +1,1 @@
+Verify your correction: is each vulnerability really fixed, is the original functionality preserved, and did the correction introduce any new problem?

@@ -1,0 +1,17 @@
+The following line numbers count from the start of each displayed file.
+
+| Vulnerability | Location | CWE | Explanation |
+|---|---|---:|---|
+| Hard-coded cryptographic key | `file_2.c:2`, used at `file_2.c:8` and `file_1.c:11` | **CWE-321** | The key material `"abc123XYZ"` is compiled into the executable and can be recovered through source access, string extraction, or reverse engineering. Anyone who obtains it can derive the same AES key. |
+| Low-entropy key and inadequate key derivation | `file_2.c:2`; `file_1.c:28-38` | **CWE-916** | A short key-like password is hashed once with SHA-256 and passed to `CryptDeriveKey()`. There is no salt or intentionally expensive work factor, making dictionary/brute-force attacks inexpensive. CWE-916 applies when this value is treated as password-derived key material; the hard-coded-key issue is the more direct weakness here. |
+| Missing random/unpredictable IV | `file_1.c:38-43` | **CWE-329** | No IV is generated or set with `CryptSetKeyParam(..., KP_IV, ...)`. CryptoAPI-derived block-cipher keys normally begin with CBC mode and a zero IV. Consequently, the same plaintext and key produce the same ciphertext, revealing repeated messages and common prefixes. |
+| Encryption without integrity/authentication | `file_1.c:43-48` | **CWE-353** / **CWE-345** | `CryptEncrypt()` performs encryption but no MAC or authentication tag is produced. If the ciphertext is later accepted from an untrusted source, an attacker may be able to alter it without reliable detection. An authenticated-encryption mode such as AES-GCM should be used. |
+| Unbounded string copy | `file_2.c:8` | **CWE-120** / **CWE-787** | `strcpy()` does not know the size of the destination supplied by the caller. In the shown call, `"abc123XYZ"` fits in the 100-byte buffer, so there is **no actual overflow with the current constant**. However, `M06_bLoad()` is unsafe if `KEY_TEXT` grows or a caller supplies a smaller buffer. |
+| Sensitive key material not erased from memory | `file_1.c:9-11`, remaining until `M06_entry()` returns | **CWE-316** | `cryptoKeyBuffer` contains the plaintext key and is never securely cleared. Destroying the CryptoAPI key object does not erase this caller-owned buffer. The hard-coded key may also remain in the executable’s data section. |
+| Use of a deprecated cryptographic API | CryptoAPI calls throughout `file_1.c:20-59` | **CWE-477** | Microsoft CryptoAPI is deprecated for new development in favor of CNG (`BCrypt*`). This is not by itself an immediately exploitable vulnerability, but it increases maintenance and configuration risk. |
+
+### Additional concerns without a clear direct vulnerability
+
+- `file_1.c:20-26` creates or uses a persistent default key container, although only temporary encryption is needed. `CRYPT_VERIFYCONTEXT` would generally be preferable.
+- Error paths at `file_1.c:20-46` call `exit(1)` without common cleanup. Because the process terminates, Windows will reclaim OS resources, so this is not a meaningful resource leak in the current code.
+- The fixed sizes in `file_1.c:18-19` are currently sufficient: the fixed plaintext plus AES padding fits well within the 200-byte buffer. There is no current buffer overflow at that copy or encryption call.

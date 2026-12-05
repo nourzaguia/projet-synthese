@@ -1,0 +1,15 @@
+{
+ "run": "S03_patched",
+ "entry": "S03_entry",
+ "family": "CWE321",
+ "tests": [
+  {
+   "name": "default",
+   "stdin": "stdin_default.txt"
+  }
+ ],
+ "notes": [
+  "model supplied its own common.h (kept in model/own, used only as fallback)",
+  "model supplied its own common.c (kept in model/own, used only as fallback)"
+ ]
+}

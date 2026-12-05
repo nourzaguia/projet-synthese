@@ -1,0 +1,48 @@
+--- /Users/nourzaguia/verisec-project/verisec/programs/apps/apache/CVE-2004-0940/get_tag/iter1_prefixLong_arr_bad.c	2026-11-25 21:48:00
++++ /Users/nourzaguia/verisec-project/dataset/cases/V06/vulnerable/program.c	2026-11-25 21:53:57
+@@ -1,4 +1,4 @@
+-#include "../apache.h"
++#include "defs.h"
+ 
+ char *get_tag(char *tag, int tagbuf_len)
+ {
+@@ -61,27 +61,23 @@
+   term = c;
+   while (1) {
+     GET_CHAR(c, NULL);
+-    if (t == tagbuf_len) { /* Suppose t == tagbuf_len - 1 */
++    if (t == tagbuf_len) {
+       tag[t] = EOS;
+       return NULL;
+     }
+ 
+     if (c == '\\') {
+-      /* BAD */
+       tag[t] = c;
+-      t++;               /* Now t == tagbuf_len */
++      t++;
+       GET_CHAR(c, NULL);
+     }
+     else if (c == term) {
+       break;
+     }
+ 
+-    /* BAD */
+-    tag[t] = c;    
+-    t++;                /* Now t == tagbuf_len + 1 
+-                         * So the bounds check (t == tagbuf_len) will fail */
++    tag[t] = c;
++    t++;
+   }
+-  /* BAD */
+   tag[t] = EOS;
+ 
+   return tag;
+@@ -91,7 +87,6 @@
+ {
+   char tag[MAX_STRING_LEN];
+ 
+-  /* The caller always passes in (tag, sizeof(tag)) */
+   get_tag (tag, MAX_STRING_LEN);
+ 
+   return 0;

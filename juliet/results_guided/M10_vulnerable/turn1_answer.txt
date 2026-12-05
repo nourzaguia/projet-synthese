@@ -1,0 +1,61 @@
+## Overall behavior
+
+The two files work together to encrypt a fixed plaintext using Windows CryptoAPI:
+
+1. `M10_entry()` copies the hard-coded string `"abc123XYZ"` into a local buffer.
+2. It stores a pointer to that buffer at index `2` of `cryptoKeyArray`.
+3. `M10_bUse()` retrieves the pointer, hashes the string with SHA-256, and derives a 256-bit AES key from that hash.
+4. It encrypts `"String to be encrypted"` and prints the resulting ciphertext.
+5. It destroys the cryptographic objects and releases the provider context.
+
+## File-by-file flow
+
+### `file_1.c`
+
+```c
+#define KEY_TEXT "abc123XYZ"
+```
+
+The encryption secret is embedded directly in the executable.
+
+`M10_entry()`:
+
+- Allocates a 100-byte stack buffer.
+- Copies `KEY_TEXT` into it using `strcpy`.
+- Places its address in `cryptoKeyArray[2]`.
+- Calls `M10_bUse()` while the buffer remains valid.
+
+Only element `2` is initialized, but that is the only element read by the called function.
+
+### `file_2.c`
+
+`M10_bUse()` performs these operations:
+
+- Retrieves the key string from `cryptoKeyArray[2]`.
+- Copies the 22-byte plaintext into a 200-byte output buffer.
+- Acquires the Microsoft Enhanced RSA and AES cryptographic provider, creating a key container if necessary.
+- Creates a SHA-256 hash object.
+- Hashes the bytes of `"abc123XYZ"`.
+- Uses `CryptDeriveKey()` to derive an AES-256 key.
+- Calls `CryptEncrypt()` with final-block processing enabled, so padding is added.
+- Prints the ciphertext through `printBytesLine()`.
+- Cleans up the key, hash, and provider handles.
+
+Because the plaintext is 22 bytes and AES uses 16-byte blocks, the padded ciphertext will normally be 32 bytes.
+
+## Security observations
+
+The primary weakness is a **hard-coded cryptographic key** (`CWE-321`). Anyone who can inspect the source code or executable can recover `"abc123XYZ"` and reproduce the derived AES key.
+
+Additional concerns include:
+
+- **Weak password-based derivation:** The key text is hashed once without a salt or work factor. Because the secret is short, it can be guessed efficiently. A password KDF such as PBKDF2, scrypt, or Argon2 should be used when deriving keys from passwords.
+- **No authentication:** Plain AES encryption does not protect ciphertext integrity. An authenticated mode such as AES-GCM should be used.
+- **Potential deterministic encryption:** CryptoAPI-derived AES keys generally start with provider-default parameters, including a default/zero IV unless explicitly changed. Encrypting identical plaintext with the same key may therefore produce identical ciphertext.
+- **Unsafe copy pattern:** `strcpy()` is unbounded. It is safe for the current constant and 100-byte buffer, but becomes a buffer-overflow risk if the key changes or becomes externally supplied.
+- **Secret remains in memory:** The key buffer and derived-key material are not explicitly wiped before release or function return.
+- **Process-wide error handling:** Any cryptographic failure calls `exit(1)`, terminating the entire process rather than returning an error to the caller.
+- **Unnecessary persistent key container:** The code first opens a default container and may create one. For transient symmetric encryption, an ephemeral context such as `CRYPT_VERIFYCONTEXT` would generally be more appropriate.
+- **Legacy API:** Windows CryptoAPI is deprecated for new development; Microsoft recommends CNG (`BCrypt`/`NCrypt`).
+
+In short, this is a demonstration of AES encryption through Windows CryptoAPI, but it is not suitable as secure production encryption because its secret is embedded in the program and the encryption lacks modern key derivation, IV handling, and authentication.

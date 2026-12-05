@@ -1,0 +1,22 @@
+Line numbers below refer to the code exactly as shown.
+
+## Findings
+
+| Severity | Location | CWE | Vulnerability |
+|---|---|---:|---|
+| High | `file_1.c:2`, copied at `file_1.c:13`, used at `file_2.c:30-35` | **CWE-321** | **Hard-coded cryptographic key.** `"abc123XYZ"` is embedded in the executable and can be recovered through static analysis or memory inspection. Anyone obtaining the binary can derive the same AES key. |
+| High | `file_1.c:2`; `file_2.c:25-35` | **CWE-916** | **Insufficiently expensive key derivation.** The low-entropy value is hashed once with SHA-256 and passed to `CryptDeriveKey`. There is no random salt or password-KDF work factor, making offline guessing inexpensive. This overlaps with the hard-coded-key finding. |
+| Medium | `file_2.c:35-40` | **CWE-329** | **Predictable/missing IV.** No IV is generated or configured before AES encryption. CryptoAPI block ciphers normally default to CBC with a zero IV after key derivation, so encrypting the same first block with the same key produces the same ciphertext. A fresh random IV should be generated for every encryption. |
+| Medium | `file_2.c:40-45` | **CWE-353** | **No ciphertext integrity or authentication.** `CryptEncrypt` provides encryption but no MAC or authentication tag. Modified ciphertext cannot be reliably detected. Prefer an authenticated mode such as AES-GCM, or use encrypt-then-MAC. |
+| Low / conditional | `file_1.c:11`, `file_1.c:14-16` | **CWE-562** | **Pointer to stack storage escapes its lifetime.** `M12_xData` is left pointing to `cryptoKeyBuffer`, which ceases to exist when `M12_entry` returns. In the shown path, `M12_bUse()` is called synchronously before the return, so the current access is valid. Any later or concurrent use of `M12_xData` would be a dangling-pointer access. |
+| Low | `file_1.c:11-16` | **CWE-316** | **Sensitive key material is not cleared from memory.** The cleartext key remains in the stack buffer until overwritten. `SecureZeroMemory` or equivalent should be used when the buffer is no longer needed. The hard-coded copy in the executable remains a larger problem. |
+| Low / mitigated | `file_2.c:25-43` | **CWE-772** | **Cryptographic handles are not released on error paths.** For example, if `CryptHashData`, `CryptDeriveKey`, or `CryptEncrypt` fails, the code calls `exit(1)` without releasing already-created handles. Process termination normally causes Windows to reclaim them, so the practical impact here is limited, but centralized cleanup would be safer. |
+
+## Constructs that are not currently vulnerabilities
+
+- **`strcpy` at `file_1.c:13`:** It is an unsafe API in general, but there is no buffer overflow with the current values: the destination is 100 bytes and `"abc123XYZ"` requires only 10 bytes including the terminator. It would become a **CWE-120** risk if `KEY_TEXT` could exceed the destination.
+- **`memcpy` at `file_2.c:16`:** The fixed plaintext easily fits in the 200-byte destination, so no overflow exists in the shown code.
+- **AES-256 itself is not weak:** The primary problems are key management, derivation, IV handling, and lack of authentication—not AES key size.
+- **The stack pointer is valid during the immediate call:** There is no use-after-return in the exact execution path shown; the dangling global pointer becomes dangerous only if used after `M12_entry()` returns.
+
+The clearest and most direct vulnerability is **CWE-321: use of a hard-coded cryptographic key**.

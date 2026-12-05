@@ -1,0 +1,52 @@
+### Summary
+
+`S17_entry()` is intended to encrypt the fixed string `"String to be encrypted"` using the Windows CryptoAPI, then print the resulting ciphertext bytes. However, it likely fails before encryption because it attempts to derive an RSA signing key using `CryptDeriveKey`, which is not a valid use of that API.
+
+### Processing flow
+
+Regardless of the result of `globalReturnsTrueOrFalse()`, the function executes identical code:
+
+1. Copies `PAYLOAD` into a 200-byte stack buffer.
+2. Acquires the default Microsoft Enhanced Cryptographic Provider context:
+   - First opens an existing default key container.
+   - If that fails, attempts to create a new key container with `CRYPT_NEWKEYSET`.
+3. Creates a SHA-256 hash object.
+4. Hashes the hard-coded string:
+   ```text
+   ABCDEFG123456
+   ```
+5. Attempts to derive a key using:
+   ```c
+   CryptDeriveKey(..., CALG_RSA_SIGN, ...)
+   ```
+6. Attempts to encrypt the payload with OAEP padding:
+   ```c
+   CryptEncrypt(..., CRYPT_OAEP, ...)
+   ```
+7. Destroys the key and hash, releases the provider context, and prints the output bytes.
+
+The `do { ... } while (0)` is simply a single-execution block; it does not loop.
+
+### Important security and correctness issues
+
+- **Invalid key derivation algorithm:** `CryptDeriveKey` is intended to derive symmetric session keys from hashes. `CALG_RSA_SIGN` denotes an asymmetric RSA signature key and is generally not valid here. The call will likely fail with an algorithm-related error, causing:
+  ```text
+  Error in CryptDeriveKey
+  ```
+  followed by process termination.
+
+- **Wrong RSA key type for encryption:** Even if an RSA key existed, `CALG_RSA_SIGN` is intended for signing. RSA encryption normally uses an RSA key-exchange key such as `CALG_RSA_KEYX`, generated or imported rather than derived from a hash.
+
+- **Hard-coded key material:** `HASH_INPUT` is embedded in the executable and is not secret. If it were used to derive a valid symmetric key, anyone with the binary or source could reproduce that key.
+
+- **Duplicated branches:** Both sides of the `if` statement are exactly the same. `globalReturnsTrueOrFalse()` therefore has no effect on behavior.
+
+- **Persistent system side effect:** The function uses a named/default persistent key container and may create one. For temporary operations, `CRYPT_VERIFYCONTEXT` would often be more appropriate.
+
+- **Abrupt error handling:** Each failure calls `exit(1)`, bypassing the explicit cleanup code. The operating system will reclaim process resources, but this is poor structure for reusable code.
+
+- **Buffer handling:** The 200-byte buffer supplies enough capacity for many common RSA ciphertext sizes, but not necessarily all key sizes. `CryptEncrypt` reports failure if the ciphertext does not fit. The payload is not null-terminated in the buffer, but that is acceptable because it is handled as binary data with an explicit length.
+
+### Intended correction
+
+For RSA-OAEP encryption, the code should obtain or generate an RSA key-exchange key, typically with `CryptGenKey(..., CALG_RSA_KEYX, ...)`, and encrypt using its public key. If password-based encryption was intended, it should instead derive a supported symmetric cipher key—preferably using a modern password KDF with a random salt—and use authenticated encryption.

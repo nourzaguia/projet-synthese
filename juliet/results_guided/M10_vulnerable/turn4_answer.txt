@@ -1,0 +1,61 @@
+## Verification
+
+### Vulnerabilities previously identified
+
+| Original issue | Fixed? | Verification |
+|---|---:|---|
+| Hard-coded key (`CWE-321`) | **Yes** | `"abc123XYZ"` was removed. `M10_entry()` generates a 32-byte key with `BCryptGenRandom(..., BCRYPT_USE_SYSTEM_PREFERRED_RNG)`. |
+| Unsalted, inexpensive key derivation (`CWE-759` / `CWE-916`) | **Yes, by removal** | The corrected code uses a full-entropy random AES key directly, so no password hashing or password KDF is needed. If a human password is used in a future version, it must use a salted password KDF instead. |
+| Missing/random IV (`CWE-329`) | **Yes** | AES-GCM uses a newly generated 96-bit random nonce for each encryption. Since a fresh key is also generated for every call, nonce reuse under the same key is avoided. |
+| Missing integrity/authentication (`CWE-353`) | **Yes** | AES-GCM produces a 16-byte authentication tag. A corresponding decryptor must reject plaintext unless GCM tag verification succeeds. |
+| Unbounded `strcpy` (`CWE-120`) | **Yes** | The key string and `strcpy()` operation were removed entirely. Key data is handled with fixed-length byte arrays. |
+| Key left in memory (`CWE-316`) | **Substantially fixed** | The stack key and allocated key object are erased with `SecureZeroMemory()`. The CNG key handle is destroyed before its backing object is erased. Internal provider copies are controlled by CNG and released through `BCryptDestroyKey()`. |
+| Process termination with `exit(1)` (`CWE-703`) | **Yes** | Errors now cause cleanup and a failure return. The whole process is no longer forcibly terminated. |
+| Persistent CryptoAPI key container | **Yes** | CNG is used without creating or opening a persistent key container. |
+| Legacy CryptoAPI usage | **Yes** | The replacement uses Windows CNG (`BCrypt`) rather than legacy CryptoAPI. |
+
+## Is the original functionality preserved?
+
+**The immediate demonstrated functionality is preserved:** `M10_entry()` encrypts the fixed string `"String to be encrypted"` and prints encrypted output.
+
+There are intentional behavioral differences:
+
+- The ciphertext is no longer deterministic because both the key and nonce are random.
+- The output now contains the nonce, ciphertext, and authentication tag.
+- The key is destroyed after encryption.
+
+The last point is an important functional limitation: **the ciphertext cannot be decrypted after `M10_entry()` returns**, because the generated key is not returned or securely persisted. The original sample also did not contain decryption, but its hard-coded key could at least be recreated. Thus, the replacement preserves the sample’s “encrypt and print” behavior, but not recoverability of the data.
+
+For a real application, the key should be:
+
+- returned to an authorized caller,
+- stored in a secure CNG key store or HSM, or
+- protected with DPAPI,
+
+depending on the application’s key-management requirements. It must not simply be printed or stored in plaintext alongside the ciphertext.
+
+## New problems introduced?
+
+No direct memory-safety or cryptographic vulnerability is apparent in the corrected code, but there are several considerations:
+
+1. **Ephemeral key makes output unrecoverable**  
+   This is the main practical problem. It is not a confidentiality vulnerability, but it may violate functional requirements if later decryption is expected.
+
+2. **Nonce and tag must be retained**  
+   They are correctly printed and are not secrets. A production format should serialize the algorithm/version, nonce, tag, and ciphertext unambiguously rather than relying on labeled console output.
+
+3. **Random nonce uniqueness is probabilistic**  
+   A random 96-bit GCM nonce is standard, and here a fresh key is generated for every operation, making reuse negligible. If the design changes to reuse a long-lived key for very many messages, nonce uniqueness must be enforced carefully, often with a counter-based scheme.
+
+4. **Cleanup-operation failures are not reported**  
+   Return values from `BCryptDestroyKey()` and `BCryptCloseAlgorithmProvider()` are ignored. This is normally acceptable during cleanup and does not expose plaintext, but strict applications may log those failures.
+
+5. **Fixed plaintext remains in the executable**  
+   `"String to be encrypted"` is still a string literal. That matches the original example, but it should not be used for sensitive plaintext in a real application.
+
+6. **API design could be improved**  
+   `M10_bUse()` prints its result rather than returning a structured encrypted message. Production code should normally return `{nonce, ciphertext, tag}` and let the caller decide how to store or transmit it.
+
+## Conclusion
+
+The identified security vulnerabilities are fixed. The corrected code safely demonstrates authenticated encryption, but its randomly generated key is immediately discarded. Therefore, it fully preserves the original demonstration behavior, but it does **not** support later decryption. Secure key persistence or key return would be required if recoverability is part of the intended functionality.

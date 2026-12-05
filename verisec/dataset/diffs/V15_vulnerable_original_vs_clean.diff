@@ -1,0 +1,74 @@
+--- /Users/nourzaguia/verisec-project/verisec/programs/apps/sendmail/CVE-2003-0161/prescan/prescan_arr_med_test_bad.c	2026-11-25 21:48:00
++++ /Users/nourzaguia/verisec-project/dataset/cases/V15/vulnerable/program.c	2026-11-25 21:54:17
+@@ -1,6 +1,6 @@
+-#include "../../../../../lib/stubs.h"
++#include "support.h"
+ 
+-#define ADDRSIZE        500 // originally 500
++#define ADDRSIZE        500
+ #define PSBUFSIZE       BASE_SZ
+ #define MAXNAME		(4 * BASE_SZ / 5)
+ #define NOCHAR		-1
+@@ -9,7 +9,6 @@
+ 
+ int main (void)
+ {
+-  // originally function arguments
+   char addr[ADDRSIZE];
+   char pvpbuf[PSBUFSIZE];
+ 
+@@ -30,7 +29,6 @@
+   q_old = q;
+   do
+   {
+-    // bounds check and write lookahead (c) to pvpbuf
+     if (c != NOCHAR && !bslashmode)
+     {
+       if (q >= pvpbuf_end - 1)
+@@ -39,15 +37,12 @@
+       q++;
+     }
+ 
+-    // read next input char
+     c = addr[p];
+     p++;
+     if (c == EOS)
+       break;
+ 
+-    //assert (q < pvpbuf_end);
+-    /* BAD */  
+-    pvpbuf[q] = EOS; // precautiously write EOS to dest
++    pvpbuf[q] = EOS;
+ 
+     if (bslashmode)
+     {
+@@ -55,9 +50,7 @@
+ 
+       if (c != '!')
+       {
+-	//assert (q < pvpbuf_end);
+-	/* BAD */	
+-	pvpbuf[q] = '\\'; // SatAbs 1.8 says this is safe
++	pvpbuf[q] = '\\';
+ 	q++;
+ 	continue;
+       }
+@@ -65,16 +58,14 @@
+ 
+     if (c == '\\')
+       bslashmode = TRUE;
+-    if (c == NOCHAR) // not supposed to be in the input alphabet
+-      continue; // skip bounds check on next for loop so another \ can be copied
++    if (c == NOCHAR)
++      continue;
+     if (c == EOS)
+       break;
+   } while (1);
+ 
+   if (q_old != q)
+   {
+-    //assert (q < pvpbuf_end);
+-    /* BAD */
+     pvpbuf[q] = 0;
+     q++;
+ 

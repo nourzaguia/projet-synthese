@@ -1,0 +1,12 @@
+diff -ru /Users/nourzaguia/verisec-project/dataset/cases/V16/vulnerable/program.c /Users/nourzaguia/verisec-project/dataset/cases/V16/patched/program.c
+--- /Users/nourzaguia/verisec-project/dataset/cases/V16/vulnerable/program.c	2026-11-25 21:54:18
++++ /Users/nourzaguia/verisec-project/dataset/cases/V16/patched/program.c	2026-11-25 21:54:18
+@@ -39,7 +39,7 @@
+     rootd = 0;
+ 
+   if (wbuf[0] != EOS) {
+-    if (strlen(resolved) + strlen(wbuf) + rootd + 1 > MAXPATHLEN) {
++    if (strlen(resolved) + strlen(wbuf) + !rootd + 1 > MAXPATHLEN) {
+       return NULL;
+     }
+     if (rootd == 0)

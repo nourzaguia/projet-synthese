@@ -1,0 +1,12 @@
+{
+ "run": "M11_vulnerable",
+ "entry": "M11_entry",
+ "family": "CWE321",
+ "tests": [
+  {
+   "name": "default",
+   "stdin": "stdin_default.txt"
+  }
+ ],
+ "notes": []
+}

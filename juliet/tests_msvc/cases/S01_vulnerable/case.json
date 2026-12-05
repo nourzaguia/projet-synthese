@@ -1,0 +1,17 @@
+{
+ "run": "S01_vulnerable",
+ "entry": "S01_entry",
+ "family": "CWE321",
+ "tests": [
+  {
+   "name": "default",
+   "stdin": "stdin_default.txt"
+  }
+ ],
+ "notes": [
+  "model supplied its own common.h (kept in model/own, used only as fallback)",
+  "model supplied its own common.c (kept in model/own, used only as fallback)",
+  "main.c contains/is a main(); kept in model/extra, not compiled",
+  "skipped block lang=text name=None (73 chars)"
+ ]
+}

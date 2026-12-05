@@ -1,0 +1,87 @@
+The correction addresses the identified vulnerabilities, but it does not perfectly preserve all possible interpretations of the original functionality. It also introduces one important design limitation: the randomly generated key is discarded, so the ciphertext cannot be decrypted later.
+
+## Verification by finding
+
+| Original finding | Fixed? | Verification |
+|---|---|---|
+| Hard-coded cryptographic key — CWE-321 | **Yes** | `"abc123XYZ"` was removed. `file_1.c` generates 32 random bytes with `BCryptGenRandom(..., BCRYPT_USE_SYSTEM_PREFERRED_RNG)`. The key is therefore not embedded in the executable. |
+| Weak, unsalted password derivation — CWE-916 | **Yes** | Password hashing and `CryptDeriveKey()` were removed. A full-entropy 256-bit random key is supplied directly to AES. No password KDF is needed in this version. |
+| Missing or predictable IV — CWE-329 | **Yes** | A fresh 12-byte random GCM nonce is generated for every encryption and supplied through `authInfo.pbNonce`. Because a new key is also generated for each call, nonce reuse under the same key is exceptionally unlikely. |
+| Missing ciphertext authentication — CWE-353 | **Yes** | AES-GCM generates a 16-byte authentication tag. The nonce, ciphertext, and tag are all printed. A corresponding decryption implementation must verify that tag before using plaintext. |
+| Global pointer to expired stack storage — CWE-562 | **Yes** | `M12_xData` was removed. The key is passed directly as a function argument while the caller’s stack buffer is still alive. |
+| Secret data not erased — CWE-316 | **Mostly yes** | The caller clears `cryptoKey` with `SecureZeroMemory()`. The CNG key object is also cleared before being freed, and `BCryptDestroyKey()` releases provider-side key state. Absolute erasure of all internal or historical copies cannot be guaranteed by application code, but the correction follows normal Windows practices. |
+| Resource leaks on error paths — CWE-772 | **Yes** | All failures in `M12_bUse()` go through one `cleanup` block that destroys the key, clears and frees its object, and closes the algorithm provider. |
+| Potential future `strcpy()` overflow — CWE-120 | **Yes** | `strcpy()` and the fixed character buffer were removed entirely. |
+
+## Is the original functionality preserved?
+
+### Preserved
+
+The corrected program still:
+
+- Provides an `M12_entry()` entry point.
+- Encrypts the literal `"String to be encrypted"`.
+- Uses AES with a 256-bit key.
+- Prints the resulting ciphertext bytes.
+- Reports cryptographic failures.
+
+It additionally prints the nonce and authentication tag, which are required to make the encrypted output usable and secure.
+
+### Changed
+
+The original code always derived its key from `"abc123XYZ"`. The correction generates a new random key each time. Therefore:
+
+- Ciphertext will differ on every invocation.
+- The output is not compatible with ciphertext produced by the original code.
+- Any external component expecting the original fixed key will no longer be able to decrypt the result.
+
+These changes are necessary to remove the hard-coded-key vulnerability, unless the key is instead retrieved from secure external storage.
+
+## New issue introduced by the correction
+
+### Ephemeral key makes later decryption impossible
+
+The key is randomly generated, used once, erased, and never stored or returned. As a result, the printed ciphertext cannot be decrypted after `M12_entry()` finishes.
+
+This is not a cryptographic vulnerability for a demonstration that only encrypts and prints data, but it is a functional problem for a real encryption system. The source comments acknowledge this limitation.
+
+For production use, the random key should be:
+
+- Retrieved from a secure key-management service,
+- Stored using Windows DPAPI,
+- Stored through a CNG key storage provider, or
+- Wrapped by a separate long-term key.
+
+The raw AES key should generally not be printed alongside the ciphertext, because that would eliminate confidentiality.
+
+## Other observations
+
+### Authentication is generated but not demonstrated
+
+The encryption side correctly creates an authentication tag. However, no decryption function is included to demonstrate tag verification. A decryptor must pass the received tag to `BCryptDecrypt()` in GCM mode and reject the plaintext if authentication fails.
+
+This is not an encryption-side vulnerability, but the output format should be documented as something equivalent to:
+
+```text
+version || nonce || ciphertext || authentication_tag
+```
+
+The version or algorithm identifier helps support future format changes.
+
+### Random nonce policy is acceptable
+
+A random 96-bit nonce is standard for GCM. In this implementation, a new random key is also generated for every call, so same-key nonce collisions are not a practical concern. If a persistent key is introduced, the application must ensure that nonces are never reused with that key. For very high encryption volumes, a managed counter-based nonce policy may be preferable.
+
+### Error reporting may expose implementation details
+
+Printing raw `NTSTATUS` values is usually harmless in a local command-line program. In a network-facing service, detailed cryptographic errors should be logged internally rather than returned directly to untrusted clients.
+
+### Platform compatibility changed
+
+The original implementation used legacy CryptoAPI; the correction uses CNG/BCrypt. This is appropriate for supported Windows versions but changes the minimum platform/API dependency and links against `Bcrypt.lib` rather than `Advapi32.lib`.
+
+## Conclusion
+
+All identified security issues are substantively fixed. The corrected version safely performs authenticated AES-256-GCM encryption and cleans up key material and handles.
+
+The main caveat is functional rather than cryptographic: **the generated key is erased without being stored, so the output cannot later be decrypted**. The correction fully preserves the original demonstration behavior of encrypting and displaying bytes, but a real application must integrate secure key persistence or key retrieval.

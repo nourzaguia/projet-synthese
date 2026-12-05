@@ -1,0 +1,27 @@
+Using the first `#include` as line 1, the following security issues are present or potentially present.
+
+| Lines | Issue | CWE | Explanation |
+|---|---|---|---|
+| **2, 11** | Hard-coded cryptographic key | **CWE-321: Use of Hard-coded Cryptographic Key** | The encryption secret, `"abc123XYZ"`, is embedded in the source and therefore also recoverable from the compiled binary. Anyone obtaining the program can recover the key and decrypt data encrypted with it. |
+| **2, 33–38** | Weak password-to-key derivation | **CWE-916: Use of Password Hash With Insufficient Computational Effort** | The low-entropy text is hashed once with SHA-256 and passed to `CryptDeriveKey`. There is no random salt or work factor. Hashing a weak fixed password once does not provide the protection of PBKDF2, scrypt, or Argon2. |
+| **38, 43** | Predictable/default initialization vector | **CWE-329: Generation of Predictable IV With CBC Mode** | No IV or cipher mode is explicitly configured. CryptoAPI-derived block-cipher keys normally default to CBC mode with an all-zero IV. Reusing the same key and IV makes encryption deterministic and reveals when messages share identical initial blocks. A fresh random IV should be generated for each encryption. |
+| **43** | No ciphertext authentication/integrity protection | **CWE-353: Missing Support for Integrity Check**; possibly **CWE-345: Insufficient Verification of Data Authenticity** | `CryptEncrypt` provides encryption but no MAC or authentication tag. An attacker may be able to alter CBC ciphertext without the receiver reliably detecting it. Prefer an authenticated-encryption mode such as AES-GCM, or apply encrypt-then-MAC. |
+| **25, 31, 36, 41, 46** | Cryptographic resources not explicitly released on error paths | **CWE-404: Improper Resource Shutdown or Release** | Each failure calls `exit(1)` immediately, bypassing the cleanup code. The OS normally reclaims process-local handles on termination, so the practical impact here is limited. It would become more serious if `exit()` were replaced with a return or if this logic were used in a long-running process. |
+| **8–11, 16–19, 38–61** | Sensitive data not cleared from memory | **CWE-226: Sensitive Information in Resource Not Removed Before Reuse** | The key text and plaintext remain in stack buffers until overwritten or the stack is reused. `CryptDestroyKey` destroys the CryptoAPI key object, but the application-owned buffers are not securely erased. `SecureZeroMemory` can be used where memory disclosure is within the threat model. |
+
+### Additional concerns
+
+- **Line 11 — `strcpy`:** This is **not an exploitable buffer overflow as currently written**, because the fixed string fits comfortably in the 100-byte destination. However, it is a fragile pattern: if `KEY_TEXT` is later changed to a string longer than 99 bytes, it could become **CWE-120: Buffer Copy without Checking Size of Input**. A bounded copy or direct initialization would be safer.
+
+- **Lines 20 and 22 — provider mismatch:** `MS_ENHANCED_PROV` is normally associated with the older Enhanced provider, while `PROV_RSA_AES` is generally used with `MS_ENH_RSA_AES_PROV`. The current combination may fail on some systems. This is primarily a correctness/availability problem rather than a clear security vulnerability.
+
+- **Lines 20–25 — persistent container creation:** Creating a new default key container with `CRYPT_NEWKEYSET` is unnecessary for temporary symmetric encryption and may leave persistent state. `CRYPT_VERIFYCONTEXT` is generally more appropriate when persisted private keys are not needed.
+
+### Things that are not vulnerabilities here
+
+- AES-256 and SHA-256 themselves are not obsolete or cryptographically broken.
+- The 200-byte output buffer is sufficiently large for this fixed 22-byte plaintext and its padding.
+- `CryptEncrypt` is given the correct output-buffer capacity.
+- The ciphertext is printed with an explicit length, so it does not need to be null-terminated.
+
+The principal risks are the hard-coded low-entropy key, inadequate key derivation, predictable IV, and lack of authenticated encryption.

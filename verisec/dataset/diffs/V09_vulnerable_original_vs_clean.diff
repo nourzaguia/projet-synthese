@@ -1,0 +1,35 @@
+--- /Users/nourzaguia/verisec-project/verisec/programs/apps/wu-ftpd/CVE-1999-0368/realpath-namebuf/strcpy_strcat_bad.c	2026-11-25 21:48:00
++++ /Users/nourzaguia/verisec-project/dataset/cases/V09/vulnerable/program.c	2026-11-25 21:54:05
+@@ -1,4 +1,4 @@
+-#include "../wu-ftpd.h"
++#include "defs.h"
+ 
+ char *
+ realpath(const char *pathname, char *result, char* chroot_path)
+@@ -11,7 +11,7 @@
+     return(NULL);
+ 
+   if(pathname == NULL){
+-    *result = EOS; 
++    *result = EOS;
+     return(NULL);
+   }
+ 
+@@ -19,8 +19,7 @@
+   strcpy(curpath, pathname);
+   strcpy(namebuf, workpath);
+ 
+-  /* BAD */
+-  r_strcat(namebuf, curpath);
++  strcat(namebuf, curpath);
+ 
+   return result;
+ }
+@@ -31,7 +30,6 @@
+   char result [MAXPATHLEN];
+   char chroot_path [MAXPATHLEN];
+ 
+-  /* Don't use too big a pathname; we're not trying to overflow curpath */
+   pathname [MAXPATHLEN-1] = EOS;
+   result [MAXPATHLEN-1] = EOS;
+   chroot_path [MAXPATHLEN-1] = EOS;

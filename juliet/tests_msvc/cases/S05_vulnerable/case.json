@@ -1,0 +1,15 @@
+{
+ "run": "S05_vulnerable",
+ "entry": "S05_entry",
+ "family": "CWE325",
+ "tests": [
+  {
+   "name": "default",
+   "stdin": "stdin_default.txt"
+  }
+ ],
+ "notes": [
+  "model supplied its own common.h (kept in model/own, used only as fallback)",
+  "model supplied its own common.c (kept in model/own, used only as fallback)"
+ ]
+}

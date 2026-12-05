@@ -1,0 +1,29 @@
+This function implements a simple Windows password check using a stored SHA-512 hash.
+
+### Execution flow
+
+1. Opens `password.txt`.
+2. Reads 64 hexadecimal byte values into `savedHash`. This corresponds to a 512-bit SHA-512 digest, normally represented by 128 hexadecimal characters.
+3. Reads up to 127 characters from standard input into `password`.
+4. Removes the first carriage return or newline from the input.
+5. Uses the Windows CryptoAPI to calculate the SHA-512 hash of the password.
+6. Compares the calculated hash with the hash loaded from the file:
+   - Match: prints `Access granted`
+   - No match: prints `Access denied`
+7. Releases the cryptographic objects and returns.
+
+Although enclosed in `while (1)`, the unconditional `break` means it executes only once.
+
+### Security observations
+
+- **Unsalted password hash:** The code stores a raw SHA-512 password hash. An attacker who obtains `password.txt` can perform offline dictionary or brute-force attacks, including using precomputed hashes.
+- **SHA-512 is not a password hashing algorithm:** A deliberately slow password KDF such as Argon2id, scrypt, bcrypt, or PBKDF2 should be used with a unique salt.
+- **File integrity matters:** Anyone able to modify `password.txt` can replace the hash with one for a password they know.
+- **Non-constant-time comparison:** `memcmp()` may reveal how many initial bytes match through timing, although this is generally less significant than the offline-cracking weakness.
+- **Input truncation:** Passwords longer than 127 bytes are silently truncated to the first 127 bytes. Remaining input is not processed.
+- **Immediate termination on errors:** File, parsing, input, or cryptographic failures call `exit(1)` without reporting the cause.
+- **Provider reliability:** `CryptAcquireContextW()` requests `PROV_RSA_FULL` with a default key container rather than using a verification-only context such as `CRYPT_VERIFYCONTEXT`. This may fail due to provider/container configuration, and SHA-512 support can depend on the selected legacy provider.
+- **Parsing detail:** The code performs 64 `%02x` conversions. It validates each value is at most `0xff`, but does not check for trailing file contents.
+- **Unused/incorrect constant:** `SHA1_SUM_SIZE` is unused and is defined as 16 bytes, whereas a SHA-1 digest is 20 bytes.
+
+In summary, it is a one-shot password verifier based on comparing an entered password’s raw SHA-512 digest against a hexadecimal digest stored in a local file.

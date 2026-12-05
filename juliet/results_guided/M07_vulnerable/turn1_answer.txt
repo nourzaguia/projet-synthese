@@ -1,0 +1,116 @@
+## Overview
+
+The two files implement a Windows CryptoAPI routine that encrypts a fixed plaintext using an AES-256 key derived from a hardcoded password.
+
+### Control flow
+
+1. `M07_entry()` allocates a 100-byte stack buffer.
+2. It copies the hardcoded string `"abc123XYZ"` into that buffer.
+3. It passes a pointer to the buffer pointer into `M07_bUse()`.
+4. `M07_bUse()`:
+   - Acquires or creates a Windows cryptographic provider context.
+   - Hashes the supplied string with SHA-256.
+   - Derives an AES-256 key from that hash.
+   - Encrypts `"String to be encrypted"`.
+   - Prints the resulting ciphertext.
+   - Releases the CryptoAPI objects.
+
+## File details
+
+### `file_1.c`
+
+```c
+#define KEY_TEXT "abc123XYZ"
+```
+
+This defines the password/key material directly in the source code.
+
+```c
+char cryptoKeyBuffer[100] = "";
+cryptoKey = cryptoKeyBuffer;
+strcpy(cryptoKey, KEY_TEXT);
+M07_bUse(&cryptoKey);
+```
+
+The hardcoded value is copied into a local buffer and passed by pointer-to-pointer. Passing a `char **` is unnecessary here because `M07_bUse()` neither replaces nor modifies the pointer.
+
+The particular `strcpy()` is not overflowing because the destination is 100 bytes and the source is only 9 characters plus a terminator. However, it is an unbounded operation and would become unsafe if `KEY_TEXT` were changed to a longer value.
+
+### `file_2.c`
+
+The plaintext is fixed:
+
+```c
+char toBeEncrypted[] = "String to be encrypted";
+```
+
+It is copied into a 200-byte output buffer because `CryptEncrypt()` operates in place and may expand the data due to block padding.
+
+The provider context is opened using:
+
+```c
+MS_ENHANCED_PROV, PROV_RSA_AES
+```
+
+If the default key container does not exist, the code attempts to create one with `CRYPT_NEWKEYSET`.
+
+The key derivation is:
+
+```text
+SHA-256("abc123XYZ") → CryptDeriveKey(CALG_AES_256) → AES-256 key
+```
+
+`CryptEncrypt()` is then called with `Final` set to `1`, so CryptoAPI adds final-block padding. For the 22-byte plaintext, the resulting ciphertext will normally be 32 bytes because AES has a 16-byte block size.
+
+`printBytesLine()` presumably displays those ciphertext bytes, likely in hexadecimal.
+
+## Security observations
+
+### 1. Hardcoded cryptographic key
+
+The primary weakness is:
+
+```c
+#define KEY_TEXT "abc123XYZ"
+```
+
+Anyone with access to the source or compiled binary can recover this value and derive the same AES key. Every installation also uses the same secret. `"abc123XYZ"` is short and low-entropy, making it unsuitable as encryption key material.
+
+### 2. Weak password-based derivation
+
+Although SHA-256 and AES-256 are strong primitives, directly hashing a short password is not a proper password-based KDF. There is no:
+
+- Random salt
+- Work factor
+- Iteration count
+- Memory-hard derivation
+
+A password KDF such as PBKDF2, scrypt, or Argon2 should be used if the source material is a password.
+
+### 3. Fixed/default IV and deterministic encryption
+
+The code never configures an IV. A newly derived CryptoAPI block-cipher key normally begins with an all-zero IV and CBC mode. Consequently, encrypting the same plaintext with this same key will produce the same ciphertext, leaking equality and patterns across messages.
+
+A fresh unpredictable IV should be generated for every encryption and stored alongside the ciphertext.
+
+### 4. No authentication
+
+The code performs encryption only. It does not create a MAC or authentication tag, so an attacker may be able to modify ciphertext without reliable detection.
+
+An authenticated-encryption mode such as AES-GCM is preferable. Otherwise, encryption should be combined carefully with a MAC using separate keys.
+
+### 5. Key material is not erased
+
+The password remains in `cryptoKeyBuffer`, and potentially elsewhere, until overwritten naturally. The AES key is destroyed as a CryptoAPI object, but the original password buffer is not securely cleared.
+
+### 6. Provider-context handling
+
+Creating a persistent default key container is unnecessary for this transient symmetric operation. `CRYPT_VERIFYCONTEXT` would generally be more appropriate. Also, the code attempts `CRYPT_NEWKEYSET` after any initial acquisition error, not only the specific “keyset does not exist” condition.
+
+### 7. Error handling and cleanup
+
+Failures call `exit(1)` immediately. If an error occurs after acquiring some resources, normal cleanup is skipped, though the operating system will reclaim process resources because the entire process terminates.
+
+## Net effect
+
+Each successful call prints the AES-encrypted form of the same fixed plaintext using a key derived from the same embedded password. It demonstrates Windows CryptoAPI usage, but it is not secure for protecting real data because the key is hardcoded, derivation is unsalted and inexpensive, the IV is not randomized, and the ciphertext is unauthenticated.

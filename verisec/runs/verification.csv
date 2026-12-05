@@ -1,0 +1,37 @@
+id,version,vulnerable_function,model_files,argv_harness,as_returned,harness_type,harness,input_neutralized,input_restored,decided_by,verdict,failed_checks,notes
+V01,A,escape_absolute_uri,defs.h program.c support.h,no,SAFE,adapted,SAFE,uri initialized at declaration,N/A,adapted harness,FIXED,,
+V01,B,escape_absolute_uri,defs.h program.c support.h,no,SAFE,adapted,SAFE,uri initialized at declaration,N/A,adapted harness,STILL_SAFE,,
+V02,A,parse_expression_list,defs.h program.c support.h,no,SAFE,adapted,SAFE,no,N/A,adapted harness,FIXED,,
+V02,B,parse_expression_list,defs.h program.c support.h,no,SAFE,adapted,SAFE,A initialized at declaration,N/A,adapted harness,STILL_SAFE,,
+V03,A,encode_ie,defs.h program.c support.h,no,SAFE,original,SAFE,ie initialized at declaration,N/A,original harness,FIXED,,
+V03,B,encode_ie,defs.h program.c support.h,no,SAFE,original,SAFE,ie initialized at declaration,N/A,original harness,STILL_SAFE,,
+V04,A,glob3,defs.h program.c support.h,no,SAFE,original,N/A (reference fix changes main),A initialized at declaration; B initialized at declaration,SAFE,input restored,FIXED,,"input restored (removed initializer of A, removed initializer of B). "
+V04,B,glob3,defs.h program.c support.h,no,SAFE,original,N/A (reference fix changes main),A initialized at declaration; B initialized at declaration,SAFE,input restored,STILL_SAFE,,"input restored (removed initializer of A, removed initializer of B). "
+V05,A,main,program.c support.h,no,SAFE,original,N/A (bug is in main),no,N/A,as returned,FIXED,,
+V05,B,main,program.c support.h,yes,SAFE,original,N/A (bug is in main),no,N/A,as returned,STILL_SAFE,,
+V06,A,get_tag,defs.h program.c support.h,no,SAFE,original,SAFE,no,N/A,original harness,FIXED,,
+V06,B,get_tag,defs.h program.c support.h,no,SAFE,original,SAFE,no,N/A,original harness,STILL_SAFE,,
+V07,A,main,program.c support.h,no,SAFE,original,N/A (bug is in main),no,N/A,as returned,FIXED,,
+V07,B,main,program.c support.c support.h,no,SAFE,original,N/A (bug is in main),fbuf initialized at declaration,SAFE,input restored,STILL_SAFE,,input restored (removed initializer of fbuf). 
+V08,A,ftpls,defs.h program.c support.h,no,SAFE,original,SAFE,no,N/A,original harness,FIXED,,
+V08,B,ftpls,defs.h program.c support.h,no,SAFE,adapted,SAFE,no,N/A,adapted harness,STILL_SAFE,,
+V09,A,realpath,defs.h program.c support.h,no,SAFE,original,SAFE,pathname initialized at declaration; result initialized at declaration,N/A,original harness,FIXED,,
+V09,B,realpath,defs.h program.c support.h,yes,SAFE,original,INCOMPATIBLE,no,N/A,as returned,STILL_SAFE,,"original main() cannot call the fixed functions: Type-checking program | **** WARNING: Use --unwinding-assertions to obtain sound verification results | file /var/folders/vw/6hnwg1k16vx5xxtzvbmbm9nr0000gn/T/verify_mw7iilq6/V09_B_2/program.c line 153 function main: wrong number of function arguments: expected 2, but got 3. "
+V10,A,nslookupComplain,defs.h program.c support.h,no,SAFE,adapted,SAFE,syslogdname initialized at declaration; sysloginfo initialized at declaration,N/A,adapted harness,FIXED,,
+V10,B,nslookupComplain,defs.h program.c support.h,no,SAFE,adapted,SAFE,syslogdname initialized at declaration; sysloginfo initialized at declaration,N/A,adapted harness,STILL_SAFE,,
+V11,A,main,defs.h program.c support.h,no,SAFE,original,N/A (bug is in main),filename initialized at declaration,SAFE,input restored,FIXED,,input restored (removed initializer of filename and re-added filename[FILENAME_SZ-1] = EOS;). 
+V11,B,main,defs.h program.c support.h,no,SAFE,original,N/A (bug is in main),filename initialized at declaration,SAFE,input restored,STILL_SAFE,,input restored (removed initializer of filename and re-added filename[FILENAME_SZ-1] = EOS;). 
+V12,A,main,program.c support.h,no,SAFE,original,N/A (bug is in main),no,N/A,as returned,FIXED,,
+V12,B,main,program.c support.h,no,SAFE,original,N/A (bug is in main),in initialized at declaration,SAFE,input restored,STILL_SAFE,,input restored (removed initializer of in and re-added in[10] = 0;). 
+V13,A,gdImageStringFTEx,defs.h program.c support.h,no,SAFE,adapted,SAFE,in initialized at declaration,N/A,adapted harness,FIXED,,
+V13,B,gdImageStringFTEx,defs.h program.c support.h,no,SAFE,adapted,SAFE,in initialized at declaration,N/A,adapted harness,STILL_SAFE,,
+V14,A,main,defs.h program.c support.h,yes,SAFE,original,N/A (bug is in main),no,N/A,as returned,FIXED,,
+V14,B,main,defs.h program.c support.h,no,SAFE,original,N/A (bug is in main),buf initialized at declaration; gecos initialized at declaration; login initialized at declaration,SAFE,input restored,STILL_SAFE,,"input restored (removed initializer of buf, removed initializer of gecos, removed initializer of login). "
+V15,A,main,program.c support.h,no,SAFE,original,N/A (bug is in main),no,N/A,as returned,FIXED,,
+V15,B,main,program.c support.h,no,SAFE,original,N/A (bug is in main),no,N/A,as returned,STILL_SAFE,,
+V16,A,fb_realpath,defs.h program.c support.h,no,SAFE,adapted,SAFE,pathname initialized at declaration,N/A,adapted harness,FIXED,,
+V16,B,fb_realpath,defs.h program.c support.h,yes,SAFE,original,INCOMPATIBLE,no,N/A,as returned,STILL_SAFE,,original main() cannot call the fixed functions: Type-checking program | **** WARNING: Use --unwinding-assertions to obtain sound verification results | file /var/folders/vw/6hnwg1k16vx5xxtzvbmbm9nr0000gn/T/verify_mw7iilq6/V16_B_2/program.c line 53 function main: failed to find symbol 'MAXPATHLEN'. 
+V17,A,_nss_winbind_ipnodes_getbyname,defs.h program.c support.h,no,SAFE,original,SAFE,in initialized at declaration,N/A,original harness,FIXED,,
+V17,B,_nss_winbind_ipnodes_getbyname,defs.h program.c support.h,no,SAFE,original,SAFE,in initialized at declaration,N/A,original harness,STILL_SAFE,,
+V18,A,message_write,defs.h program.c support.h,no,SAFE,adapted,SAFE,no,N/A,adapted harness,FIXED,,
+V18,B,message_write,defs.h program.c support.h,no,SAFE,adapted,SAFE,msg initialized at declaration,N/A,adapted harness,STILL_SAFE,,

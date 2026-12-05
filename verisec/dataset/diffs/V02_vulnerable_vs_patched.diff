@@ -1,0 +1,22 @@
+diff -ru /Users/nourzaguia/verisec-project/dataset/cases/V02/vulnerable/program.c /Users/nourzaguia/verisec-project/dataset/cases/V02/patched/program.c
+--- /Users/nourzaguia/verisec-project/dataset/cases/V02/vulnerable/program.c	2026-11-25 21:53:50
++++ /Users/nourzaguia/verisec-project/dataset/cases/V02/patched/program.c	2026-11-25 21:53:53
+@@ -27,6 +27,9 @@
+       if ((0 < j) && (str[j] == '"')) j--;
+ 
+       if (start<=j) {
++        if (j-start+1>=EXPRESSION_LENGTH) {
++          return -1;
++        }
+         strncpy(str2, str+start, j-start+1);
+         str2[j-start+1] = EOS;
+       } else {
+@@ -41,7 +44,7 @@
+ 
+ int parse_expression (char *str) {
+   char *except;
+-  char str2 [LINE_LENGTH];
++  char str2 [LINE_LENGTH+1];
+ 
+   except = strstr(str, NEEDLE);
+   if (except) {

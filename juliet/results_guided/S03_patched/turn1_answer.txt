@@ -1,0 +1,41 @@
+### Summary
+
+`S03_entry()` reads a password/key string from standard input, derives a 256-bit AES key from it using SHA-256 and the legacy Windows CryptoAPI, encrypts a fixed plaintext, and prints the resulting ciphertext.
+
+### Processing flow
+
+1. **Reads up to 99 characters from `stdin`**
+   - Stores them in `cryptoKeyBuffer`.
+   - Attempts to remove the trailing newline by unconditionally replacing the final character with `'\0'`.
+
+2. **Acquires a Windows cryptographic provider**
+   - Uses `MS_ENHANCED_PROV` with provider type `PROV_RSA_AES`.
+   - If the default key container does not exist, it attempts to create one.
+
+3. **Derives an encryption key**
+   - Creates a SHA-256 hash object.
+   - Hashes the user-supplied string.
+   - Calls `CryptDeriveKey()` to derive an AES-256 key from that hash.
+
+4. **Encrypts a hard-coded plaintext**
+   - Plaintext: `"String to be encrypted"`
+   - Calls `CryptEncrypt()` with the final-block flag set, so block padding is applied.
+   - Stores the ciphertext in a 200-byte stack buffer and prints it using `printBytesLine()`.
+
+5. **Cleans up CryptoAPI objects**
+   - Destroys the key and hash objects and releases the provider context.
+
+### Security observations
+
+- **Weak password-based key derivation:** The input is hashed only once with SHA-256, with no salt and no work factor. Human-selected passwords can therefore be brute-forced efficiently. A password KDF such as PBKDF2, scrypt, Argon2, or bcrypt should be used.
+- **Known plaintext enables password testing:** Because the plaintext is fixed and known, an attacker with the ciphertext can test password guesses offline.
+- **Likely deterministic encryption:** No IV is explicitly generated or set. CryptoAPI block-cipher defaults commonly result in CBC mode with a zero/default IV, so the same input key and plaintext may produce the same ciphertext.
+- **No authentication:** The code provides encryption but no integrity/authenticity protection. An authenticated mode such as AES-GCM should be preferred.
+- **Input truncation bug:** The code always removes the last character read, assuming it is `'\n'`. If the line does not end in a newline—for example, due to EOF or input longer than the buffer—the last valid key character is discarded.
+- **Empty keys are accepted:** EOF, an input error, or a blank line results in deriving a predictable key from an empty string.
+- **Sensitive input remains in memory:** `cryptoKeyBuffer` is not securely erased after use.
+- **Unnecessary persistent key container:** Creating/accessing the default key container is unnecessary for transient symmetric encryption; `CRYPT_VERIFYCONTEXT` would normally be more appropriate.
+- **Deprecated API:** Windows CryptoAPI is legacy technology. Microsoft’s Cryptography API: Next Generation (CNG), such as BCrypt, is preferred for new code.
+- **Abrupt error handling:** Failures call `exit(1)`, potentially skipping cleanup of objects created before the failure, though the operating system reclaims them when the process exits.
+
+The inner `cryptoKey` declarations merely shadow the outer pointer and do not materially change the behavior.

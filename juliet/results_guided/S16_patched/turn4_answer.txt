@@ -1,0 +1,86 @@
+## Verification result
+
+Most of the identified implementation weaknesses are fixed. However, the correction does **not fully preserve useful encryption functionality** because it generates an ephemeral RSA key and destroys it immediately. The ciphertext can never be decrypted after the function returns.
+
+### Vulnerability-by-vulnerability verification
+
+| Previously identified issue | Fixed? | Verification |
+|---|---:|---|
+| Hard-coded key material (`HASH_INPUT`) | **Yes** | `HASH_INPUT` and hash-based key derivation were removed. The RSA key is generated using CNG’s cryptographically secure random generation. |
+| Invalid `CryptDeriveKey(..., CALG_RSA_SIGN, ...)` usage | **Yes** | The replacement generates a real RSA key pair with `BCryptGenerateKeyPair` and uses it with RSA-OAEP. |
+| Incorrect handling of `CryptAcquireContext` failures | **Yes** | CryptoAPI context acquisition was removed entirely. Each CNG operation checks its own `NTSTATUS`. |
+| Persistent default key-container creation | **Yes** | `BCryptGenerateKeyPair` creates an in-memory key. No persistent key container is opened or created. |
+| `exit(1)` and skipped cleanup | **Yes** | Errors branch to a common cleanup section, and the function returns rather than terminating the process. |
+| Unchecked `memcpy` into a 200-byte array | **Yes** | The copy and fixed plaintext buffer were eliminated. The payload is represented directly as an appropriately sized array. |
+| Fixed 200-byte ciphertext buffer | **Yes** | The code first queries the required output size and dynamically allocates that amount. |
+| Legacy CryptoAPI usage | **Yes** | The implementation uses Windows CNG (`BCrypt*`) rather than legacy CryptoAPI. |
+
+The size conversion from `size_t` to `ULONG` is also checked, and the 22-byte payload is safely below the RSA-OAEP/SHA-256 limit for a 2048-bit key:
+
+```text
+256 - 2×32 - 2 = 190 bytes maximum
+```
+
+## Is the original functionality preserved?
+
+### Surface behavior: mostly yes
+
+The corrected function:
+
+1. Encrypts `"String to be encrypted"`.
+2. Uses RSA-OAEP.
+3. Prints the resulting ciphertext bytes.
+
+Unlike the original, it will generally succeed.
+
+### Key-management behavior: no
+
+The key is generated inside the function and destroyed during cleanup:
+
+```c
+status = BCryptGenerateKeyPair(...);
+...
+BCryptDestroyKey(key);
+```
+
+The public key is never exported, and the private key is never retained. Therefore, the printed ciphertext cannot subsequently be decrypted.
+
+This may be acceptable for a narrowly defined encryption API demonstration, but it is not useful application-level encryption. It also changes the apparent intent of the original code, which tried—incorrectly—to derive a key from `HASH_INPUT`.
+
+A production implementation should instead do one of the following:
+
+- Accept or import the recipient’s authenticated RSA public key and encrypt with that key.
+- Return or securely persist the generated private key.
+- If `HASH_INPUT` was intended to be a password, use a password KDF with a random salt and authenticated symmetric encryption such as AES-GCM. Password-derived RSA is not the correct construction.
+
+## New problems or remaining concerns
+
+### 1. Ciphertext is undecryptable after return
+
+This is the primary defect in the correction. It is a key-management/design problem, broadly classifiable as **CWE-320: Key Management Errors**.
+
+It does not expose the plaintext, but it makes the output unusable except as a demonstration.
+
+### 2. No authenticity or integrity at the application level
+
+RSA-OAEP provides confidentiality and padding integrity properties, but it does not authenticate who created the ciphertext. If sender authentication is required, the application also needs a signature or an authenticated protocol.
+
+This limitation existed conceptually in the original design and was not introduced by the correction.
+
+### 3. RSA key size
+
+A 2048-bit RSA key is still generally acceptable, but it provides roughly 112 bits of security. For longer-lived data or policies requiring a larger margin, 3072-bit RSA may be preferable. This is not currently an inherent vulnerability.
+
+### 4. Error diagnostics are limited
+
+The code checks every meaningful CNG status but only prints generic messages. Logging the hexadecimal `NTSTATUS` would improve diagnosis. Care should be taken not to expose sensitive information through externally visible error messages.
+
+### 5. Cleanup return values are ignored
+
+Failures from `BCryptDestroyKey` and `BCryptCloseAlgorithmProvider` are ignored. That is common for cleanup paths and is not normally exploitable, but it can hide unusual provider/resource failures.
+
+## Conclusion
+
+The correction fixes all of the concrete vulnerabilities previously identified, including the unsafe buffer assumptions, legacy API use, invalid RSA derivation, persistent container behavior, and abrupt termination.
+
+However, it does **not fully preserve meaningful encryption functionality**: the newly generated private key is destroyed, making the ciphertext permanently undecryptable. The appropriate final design depends on whether the intended key source is a recipient RSA public key or a password.

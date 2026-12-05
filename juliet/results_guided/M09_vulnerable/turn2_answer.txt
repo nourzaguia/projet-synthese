@@ -1,0 +1,49 @@
+Line numbers below refer to the snippets exactly as shown.
+
+## Security weaknesses
+
+| Location | Weakness | CWE | Impact |
+|---|---|---:|---|
+| **file_1.c:2**, copied at **file_1.c:13**, used at **file_2.c:28–33** | **Hard-coded cryptographic key** (`"abc123XYZ"`) | **CWE-321: Use of Hard-coded Cryptographic Key** | Anyone with source or binary access can recover the key. All installations use the same key, so compromise of one compromises all ciphertext encrypted with it. |
+| **file_1.c:2**, **file_2.c:28–33** | **Low-entropy key material and inadequate password-based derivation** | **CWE-916: Use of Password Hash With Insufficient Computational Effort**; potentially **CWE-326: Inadequate Encryption Strength** | The short, predictable string is hashed only once before key derivation. SHA-256 does not add entropy, and there is no salt or work factor, making dictionary or brute-force attacks inexpensive. |
+| **file_2.c:33–38** | **Predictable/default IV** | **CWE-329: Generation of Predictable IV with CBC Mode** | No IV is generated or supplied with `CryptSetKeyParam`. A key created by `CryptDeriveKey` initially uses a zero IV, and CryptoAPI AES normally defaults to CBC mode. Reusing the key therefore reuses the IV, making encryption deterministic and leaking equality/pattern information across messages. |
+| **file_2.c:38** | **Encryption without authentication or integrity protection** | **CWE-353: Missing Support for Integrity Check** | `CryptEncrypt` performs encryption but no MAC or authentication tag is produced. If CBC is used, an attacker may modify ciphertext without reliable detection. An authenticated mode such as AES-GCM or encryption combined with a secure MAC is preferable. |
+| **file_1.c:11–14** | **Sensitive key material is not erased from memory** | **CWE-226: Sensitive Information in Resource Not Removed Before Reuse** | `cryptoKeyBuffer` remains on the stack after use. `CryptDestroyKey` only destroys the CryptoAPI key object; it does not clear the original password-like value. `SecureZeroMemory` should be used once the value is no longer needed. |
+| **file_2.c:19–20, 25–26, 30–31, 35–36, 40–41** | **Cryptographic failures terminate the entire process** | **CWE-755: Improper Handling of Exceptional Conditions** | Every failure calls `exit(1)`. If this is part of a larger service or application, an environmental or provider error can terminate the entire process, creating a potential denial-of-service condition. Errors should normally be returned to the caller after cleanup. |
+
+## Conditional or implementation concerns
+
+### Potential unsafe copy
+
+- **Location:** `file_1.c:13`
+- **Possible CWE:** **CWE-120: Buffer Copy without Checking Size of Input**
+
+```c
+strcpy(cryptoKey, KEY_TEXT);
+```
+
+There is **no buffer overflow with the code exactly as shown**, because `"abc123XYZ"` fits comfortably inside the 100-byte buffer. However, `strcpy` has no bounds checking, so changing `KEY_TEXT` to a value of 100 bytes or more would overflow the stack buffer. A bounded copy or direct initialized array should be used.
+
+### Provider name/type mismatch
+
+- **Location:** `file_2.c:15` and `file_2.c:17`
+
+```c
+CryptAcquireContext(&hCryptProv, NULL, MS_ENHANCED_PROV, PROV_RSA_AES, ...)
+```
+
+`MS_ENHANCED_PROV` is generally associated with `PROV_RSA_FULL`, not `PROV_RSA_AES`. For AES, the expected provider is normally `MS_ENH_RSA_AES_PROV` with `PROV_RSA_AES`. The shown combination may fail, causing the program to exit. This is primarily a correctness/availability issue rather than a cryptographic vulnerability.
+
+### Legacy cryptographic API
+
+- **Location:** CryptoAPI calls throughout `file_2.c`
+- **Possible CWE:** **CWE-477: Use of Obsolete Function**
+
+Windows CryptoAPI is deprecated for new development. Windows CNG (`BCrypt*`) is preferred. Use of CryptoAPI is not automatically exploitable, but its defaults—such as CBC and a zero IV—make secure usage easier to get wrong.
+
+## Issues not present in the current code
+
+- The 200-byte ciphertext buffer at **file_2.c:13** is large enough for the fixed 22-byte plaintext plus AES padding.
+- The current `strcpy` does not overflow because the source is a short constant.
+- The function pointer at **file_1.c:10–14** adds indirection but is not itself a vulnerability.
+- Printing ciphertext at **file_2.c:43** does not reveal the plaintext by itself, although the hard-coded key makes the encryption ineffective against someone who can inspect the program.

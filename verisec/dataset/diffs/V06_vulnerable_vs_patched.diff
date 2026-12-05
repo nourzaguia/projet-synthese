@@ -1,0 +1,21 @@
+diff -ru /Users/nourzaguia/verisec-project/dataset/cases/V06/vulnerable/program.c /Users/nourzaguia/verisec-project/dataset/cases/V06/patched/program.c
+--- /Users/nourzaguia/verisec-project/dataset/cases/V06/vulnerable/program.c	2026-11-25 21:53:57
++++ /Users/nourzaguia/verisec-project/dataset/cases/V06/patched/program.c	2026-11-25 21:53:57
+@@ -67,9 +67,15 @@
+     }
+ 
+     if (c == '\\') {
+-      tag[t] = c;
+-      t++;
+       GET_CHAR(c, NULL);
++      if (c != term) {
++        tag[t] = '\\';
++        t++;
++        if (t == tagbuf_len) {
++          tag[t] = EOS;
++          return NULL;
++        }
++      }
+     }
+     else if (c == term) {
+       break;

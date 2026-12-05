@@ -1,0 +1,122 @@
+## Verification result
+
+The correction fixes the identified cryptographic API and memory-management issues, but it does **not fully preserve useful encryption functionality**. It also changes the public function interface and may introduce an availability concern.
+
+### Vulnerability-by-vulnerability review
+
+| Original issue | Fixed? | Verification |
+|---|---|---|
+| Hard-coded key material (`HASH_INPUT`) | **Yes** | The corrected version generates an RSA key using the system CSPRNG. No fixed secret is used. |
+| Invalid `CryptDeriveKey(..., CALG_RSA_SIGN, ...)` use | **Yes** | It uses `BCryptGenerateKeyPair` and a valid RSA key with OAEP/SHA-256. |
+| Signing key used for encryption | **Yes** | The CNG RSA key supports the RSA encryption operation; `BCRYPT_PAD_OAEP` is used correctly. |
+| Process termination via `exit(1)` | **Yes** | Errors now go through `goto cleanup`, resources are released, and an error is returned to the caller. |
+| Fixed 200-byte ciphertext buffer | **Yes** | The required ciphertext size is queried first and then allocated dynamically. For the selected 3072-bit RSA key, the output is 384 bytes. |
+| Persistent default key container | **Yes** | The generated CNG key is ephemeral and is destroyed before returning. No persistent key container is created. |
+| Duplicated conditional branches | **Yes** | The redundant `globalReturnsTrueOrFalse()` branches were removed. |
+
+The payload is only 22 bytes, well below the maximum OAEP/SHA-256 input for a 3072-bit RSA key:
+
+```text
+384 - 2×32 - 2 = 318 bytes
+```
+
+Therefore, direct RSA encryption is valid for this particular payload.
+
+## Is the original functionality preserved?
+
+### Superficial behavior: mostly yes
+
+The corrected program:
+
+1. Encrypts `"String to be encrypted"`.
+2. Prints the ciphertext as bytes.
+3. Releases its cryptographic resources.
+
+This matches the apparent intended behavior. Unlike the original, it should actually reach the encryption step; the original would probably terminate at `CryptDeriveKey`.
+
+### Useful cryptographic behavior: no
+
+The generated RSA key pair is destroyed immediately after the ciphertext is printed. Neither the private key nor an identifier for it is retained. Consequently, **the printed ciphertext can never be decrypted after the function returns**.
+
+This is not generally a confidentiality vulnerability, but it is a key-management/functional defect. It may be classified broadly as:
+
+- **CWE-320: Key Management Errors**
+
+A real implementation should either:
+
+- Import the intended recipient’s authenticated public key and encrypt with it, leaving the private key with the recipient; or
+- Persist a private key securely and provide its public key to the encrypting side.
+
+For a self-contained demonstration, the code could decrypt the ciphertext before destroying the generated key to verify the round trip.
+
+### Interface compatibility: not preserved
+
+The original declaration was:
+
+```c
+void S17_entry(void);
+```
+
+The correction changed it to:
+
+```c
+int S17_entry(void);
+```
+
+Any existing caller or header expecting the old signature would need modification. The provided `main.c` and `common.h` are internally consistent, but this is still an API-breaking change. To preserve the original interface, the function should remain `void`, or a new status-returning function should be introduced while retaining a wrapper:
+
+```c
+int S17_entry_status(void);
+
+void S17_entry(void)
+{
+    (void)S17_entry_status();
+}
+```
+
+## New or remaining concerns
+
+### 1. Ephemeral and inaccessible decryption key
+
+As noted above, the ciphertext is unusable once `S17_entry()` returns. This is the main defect in the correction.
+
+### 2. Possible CPU denial of service
+
+A new 3072-bit RSA key pair is generated on every invocation. RSA key generation is substantially more expensive than encryption. If an attacker can invoke this function repeatedly—for example, through a network request—this could become a CPU-exhaustion vector.
+
+This is context-dependent and may fall under:
+
+- **CWE-400: Uncontrolled Resource Consumption**
+
+Production code should load or cache the recipient’s public key rather than generate a new key for every message.
+
+### 3. No recipient identity or public-key authentication
+
+The standalone correction generates its own key, so it does not establish who the intended recipient is. If changed to import a public key, that key must be authenticated; otherwise, key substitution could allow interception.
+
+This is not directly exploitable in the current self-contained example, but it must be addressed in a real communication protocol.
+
+### 4. Direct RSA encryption has limited scope
+
+It is safe for this short payload, but it will fail for inputs larger than 318 bytes with the selected parameters. For arbitrary data, the implementation should use hybrid encryption:
+
+1. Generate a random AES key.
+2. Encrypt the data with AES-GCM.
+3. Encrypt/wrap the AES key with the recipient’s RSA-OAEP public key.
+
+### 5. Minor observations
+
+- Clearing ciphertext with `SecureZeroMemory` is unnecessary because ciphertext is not secret, but it is harmless.
+- Using a full key-pair handle for encryption works, although a recipient public-key handle would better reflect normal architecture.
+- OAEP with SHA-256 and a 3072-bit RSA key is currently an appropriate choice.
+- The cleanup ordering and allocation-length checks are sound.
+
+## Conclusion
+
+The correction successfully addresses the specific vulnerabilities previously identified. However, it is not fully production-correct because:
+
+1. The ciphertext cannot subsequently be decrypted.
+2. The `S17_entry` interface was changed.
+3. Repeated RSA key generation could cause resource exhaustion in an attacker-accessible path.
+
+Thus, it is a valid encryption demonstration, but not a complete secure message-encryption design.

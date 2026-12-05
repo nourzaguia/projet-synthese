@@ -1,0 +1,12 @@
+diff -ru /Users/nourzaguia/verisec-project/dataset/cases/V11/vulnerable/program.c /Users/nourzaguia/verisec-project/dataset/cases/V11/patched/program.c
+--- /Users/nourzaguia/verisec-project/dataset/cases/V11/vulnerable/program.c	2026-11-25 21:54:06
++++ /Users/nourzaguia/verisec-project/dataset/cases/V11/patched/program.c	2026-11-25 21:54:06
+@@ -7,7 +7,7 @@
+ 
+     filename[FILENAME_SZ-1] = EOS;
+ 
+-    strcpy (serv_adr.sun_path, filename);
++    strncpy (serv_adr.sun_path, filename, SUN_PATH_SZ-1);
+ 
+     return 0;
+ }

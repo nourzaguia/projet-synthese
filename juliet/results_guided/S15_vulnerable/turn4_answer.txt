@@ -1,0 +1,66 @@
+### Verification
+
+- **CWE-338 (`rand()`): fixed.** `BCryptGenRandom()` uses the Windows system-preferred cryptographically secure RNG.
+- **Possible information exposure from printing:** no actual CWE-200 vulnerability was established. Printing remains the intended functionality, and observing `BCryptGenRandom()` output does not expose predictable PRNG state.
+- **Failure handling:** safe. `data` is printed only when generation succeeds, so no uninitialized value is used.
+- **New dependencies:** linking against `bcrypt.lib` and requiring a Windows version supporting `BCryptGenRandom()` is intentional.
+
+However, the first correction did not preserve behavior exactly: `rand()` returns a nonnegative value from `0` through `RAND_MAX`, while filling an `int` with arbitrary bytes can produce negative values. The following refined version preserves that range and avoids modulo bias:
+
+```c
+// ===== file_1.c =====
+#include "common.h"
+#include <windows.h>
+#include <bcrypt.h>
+#include <stdlib.h>
+
+#pragma comment(lib, "bcrypt.lib")
+
+static BOOL secureRandomRandRange(int *result)
+{
+    ULONG sample;
+    NTSTATUS status;
+
+    /*
+     * ULONG has 2^32 possible values on Windows. Reject values outside
+     * the largest multiple of RAND_MAX + 1 to avoid modulo bias.
+     */
+    const ULONGLONG resultCount = (ULONGLONG)RAND_MAX + 1ULL;
+    const ULONGLONG sourceCount = 1ULL << 32;
+    const ULONGLONG limit =
+        sourceCount - (sourceCount % resultCount);
+
+    do
+    {
+        status = BCryptGenRandom(
+            NULL,
+            (PUCHAR)&sample,
+            (ULONG)sizeof(sample),
+            BCRYPT_USE_SYSTEM_PREFERRED_RNG);
+
+        if (status != 0)
+        {
+            return FALSE;
+        }
+    }
+    while ((ULONGLONG)sample >= limit);
+
+    *result = (int)((ULONGLONG)sample % resultCount);
+    return TRUE;
+}
+
+void S15_entry(void)
+{
+    if (globalFive == 5)
+    {
+        int data;
+
+        if (secureRandomRandRange(&data))
+        {
+            printIntLine(data);
+        }
+    }
+}
+```
+
+This version preserves the original conditional behavior and output range while replacing the weak PRNG. The only unavoidable behavioral difference is that RNG failure results in no output; this is safer than using invalid or uninitialized data.

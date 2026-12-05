@@ -1,0 +1,39 @@
+Line numbers below are counted exactly as shown in each file.
+
+## Identified vulnerabilities
+
+| File and line(s) | Vulnerability | CWE |
+|---|---|---|
+| `file_1.c:2` | **Hard-coded cryptographic key.** `"abc123XYZ"` is embedded in the source and resulting executable. Anyone who obtains the binary can recover it and derive the same AES key. | **CWE-321: Use of Hard-coded Cryptographic Key** |
+| `file_1.c:2`, `file_3.c:28-33` | **Low-entropy key with fast derivation.** The short human-readable value is hashed once and passed to `CryptDeriveKey`. This does not add entropy and permits fast offline guessing if an attacker obtains known plaintext/ciphertext. A password-based KDF should use a random salt and a substantial work factor. | **CWE-916: Use of Password Hash With Insufficient Computational Effort** |
+| `file_3.c:33-38` | **Predictable/default IV.** The code does not set an IV using `CryptSetKeyParam`. CryptoAPI AES keys normally default to CBC mode with a zero IV. Reusing that IV with the same key makes encryption deterministic and reveals whether plaintext prefixes are equal. | **CWE-329: Generation of Predictable IV with CBC Mode** |
+| `file_3.c:38-43` | **Encryption without integrity/authentication.** `CryptEncrypt` provides encryption but no MAC or authentication tag. CBC ciphertext can generally be modified without the program being able to reliably detect the modification. This matters if ciphertext is later accepted from an untrusted source. | **CWE-353: Missing Support for Integrity Check**; also commonly associated with **CWE-345: Insufficient Verification of Data Authenticity** |
+| `file_1.c:12` | **Use of unbounded `strcpy`.** `strcpy` does not know the size of `cryptoKeyBuffer`. It is safe with the current nine-character constant, but changing `KEY_TEXT` to more than 99 bytes would cause a stack buffer overflow. Thus this is a latent rather than currently exploitable overflow. | **CWE-120: Buffer Copy without Checking Size of Input** |
+| `file_1.c:10-14` | **Sensitive key data is left in stack memory.** The stack copy of the key is not securely erased after use. This is of limited additional impact because the same key is already embedded in the executable, but it is still poor secret-handling practice. | **CWE-226: Sensitive Information in Resource Not Removed Before Reuse** |
+
+## Other security-relevant issues
+
+### Incorrect cryptographic provider pairing
+
+At `file_3.c:15` and `file_3.c:17`, the code combines:
+
+```c
+MS_ENHANCED_PROV
+PROV_RSA_AES
+```
+
+`MS_ENHANCED_PROV` is normally associated with `PROV_RSA_FULL`; AES generally uses `MS_ENH_RSA_AES_PROV` with `PROV_RSA_AES`. This mismatch may make provider acquisition fail, resulting in process termination. This is primarily a correctness/availability defect rather than a clear cryptographic vulnerability.
+
+### Incorrect handling of provider-acquisition errors
+
+At `file_3.c:15-20`, any acquisition failure causes a retry with `CRYPT_NEWKEYSET`. The code should inspect `GetLastError()` and only create a key container for an appropriate error such as `NTE_BAD_KEYSET`. For temporary hashing and encryption, `CRYPT_VERIFYCONTEXT` would usually be preferable. Otherwise, the code may unnecessarily create a persistent default key container.
+
+### Abrupt error handling
+
+At `file_3.c:20,26,31,36,41`, failures terminate the entire process using `exit(1)`. If an attacker can intentionally trigger a cryptographic failure, this could contribute to denial of service in a larger application. Whether it is exploitable depends on how this function is exposed.
+
+## Files without separate vulnerabilities
+
+`file_2.c` only forwards the pointer from `M03_bUse` to `M03_cUse`; no independent vulnerability is apparent there.
+
+The fixed-size `memcpy` at `file_3.c:14` and encryption output buffer are safe for the current fixed plaintext: the 200-byte buffer is more than large enough for the plaintext plus AES padding.

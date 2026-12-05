@@ -1,0 +1,86 @@
+## Overview
+
+The code encrypts a fixed string using Windows CryptoAPI. A hard-coded password-like key is copied into a stack buffer, passed through several wrapper functions across source files, hashed with SHA-256, and used to derive an AES-256 key. The resulting ciphertext is printed.
+
+The call flow is:
+
+```text
+M05_entry()
+  -> M05_bUse()
+     -> M05_cUse()
+        -> M05_dUse()
+           -> M05_eUse()
+```
+
+## Per-file behavior
+
+- **`file_1.c`**
+  - Defines the hard-coded key:
+    ```c
+    #define KEY_TEXT "abc123XYZ"
+    ```
+  - Copies it into a 100-byte stack buffer with `strcpy`.
+  - Passes the key to `M05_bUse`.
+
+- **`file_2.c` through `file_4.c`**
+  - Simply forward the same `char *` to the next function.
+  - They do not transform or validate the key.
+
+- **`file_5.c`**
+  - Acquires a Windows cryptographic provider context using the Microsoft Enhanced RSA and AES provider.
+  - If the default key container does not exist, it attempts to create one.
+  - Creates a SHA-256 hash object.
+  - Hashes the supplied key string.
+  - Calls `CryptDeriveKey` to derive an AES-256 key from that hash.
+  - Encrypts the fixed plaintext:
+    ```text
+    String to be encrypted
+    ```
+  - Encryption is done in-place in a 200-byte buffer. Passing `1` as the `Final` argument causes final-block padding to be added.
+  - Prints the resulting ciphertext as bytes.
+  - Destroys the key and hash objects and releases the provider context.
+
+Conceptually, it performs:
+
+```text
+password = "abc123XYZ"
+derived_key = CryptDeriveKey(AES-256, SHA-256(password))
+ciphertext = AES_encrypt("String to be encrypted", derived_key)
+print(ciphertext)
+```
+
+## Security observations
+
+1. **Hard-coded cryptographic key**
+   - `"abc123XYZ"` is embedded directly in the executable and is easily recoverable through source review, string extraction, or reverse engineering.
+   - It is also short and low entropy.
+   - This is the primary vulnerability, commonly classified as **CWE-321: Use of Hard-coded Cryptographic Key**.
+
+2. **Weak password-based derivation**
+   - Hashing a short password once with SHA-256 is not a password-hardening mechanism.
+   - There is no per-key salt or configurable work factor as provided by PBKDF2, scrypt, Argon2, or similar mechanisms.
+
+3. **No explicit IV or cipher-mode configuration**
+   - The code does not call `CryptSetKeyParam` to set an IV or mode. CryptoAPI-derived block-cipher keys normally use provider defaults, typically CBC with an all-zero initial IV.
+   - Reusing the same key and IV makes encryption deterministic: identical plaintexts generally produce identical ciphertexts.
+
+4. **No authentication**
+   - AES encryption alone does not detect ciphertext modification.
+   - The SHA-256 object is used only to derive the key; it does not authenticate the ciphertext.
+   - An authenticated mode such as AES-GCM, or an encrypt-then-MAC construction, would be preferable.
+
+5. **Sensitive data is not erased**
+   - The key remains in `cryptoKeyBuffer` until the stack storage is reused.
+   - The derived-key handle is destroyed, but the original key buffer is not securely zeroed.
+
+6. **Error paths terminate without cleanup**
+   - Most failures call `exit(1)` immediately, bypassing cleanup of any resources already created. The operating system will reclaim them when the process exits, but structured cleanup would be cleaner and safer in reusable code.
+
+7. **`strcpy` usage**
+   - The current copy does not overflow because the constant is much smaller than the 100-byte buffer.
+   - Nevertheless, unbounded `strcpy` is fragile if the key definition later changes.
+
+8. **Persistent provider-container side effect**
+   - The code requests the default key container and may create it using `CRYPT_NEWKEYSET`. This can persist a container even though the operation only needs an ephemeral symmetric key. `CRYPT_VERIFYCONTEXT` would often be more appropriate for this type of operation.
+
+Overall, this appears to be an example designed to demonstrate a hard-coded key flowing across multiple source files into a cryptographic operation. The intervening wrapper functions do not mitigate the issue.

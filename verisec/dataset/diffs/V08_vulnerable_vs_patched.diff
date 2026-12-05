@@ -1,0 +1,12 @@
+diff -ru /Users/nourzaguia/verisec-project/dataset/cases/V08/vulnerable/program.c /Users/nourzaguia/verisec-project/dataset/cases/V08/patched/program.c
+--- /Users/nourzaguia/verisec-project/dataset/cases/V08/vulnerable/program.c	2026-11-25 21:54:01
++++ /Users/nourzaguia/verisec-project/dataset/cases/V08/patched/program.c	2026-11-25 21:54:03
+@@ -12,7 +12,7 @@
+ 
+     if(j == J && line[j] == ' ') {
+       char user[USERSZ];
+-      strcpy (user, line + j);
++      strncpy (user, line + j, USERSZ);
+     }
+ }
+ 

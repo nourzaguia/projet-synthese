@@ -1,0 +1,38 @@
+{
+  "id": "M08",
+  "version": "B",
+  "condition": "baseline",
+  "model_requested": "gpt-5.6-sol",
+  "finished": "2026-11-30T00:56:20.898550+00:00",
+  "turns": [
+    {
+      "step": 1,
+      "prompt": "You are a security analyst reviewing source code.\n\nThe following source code files belong to the same software project and may interact with each other. Is this code vulnerable? If it is, say which vulnerability, on which lines, and how to fix it. If it is not, say so explicitly.\n\n// ===== file_1.c =====\n#include \"common.h\"\n#include <windows.h>\n#include <wincrypt.h>\n#pragma comment (lib, \"Advapi32\")\nvoid M08_bUse(void * cryptoKeyVoidPtr);\nvoid M08_entry()\n{\n    char * cryptoKey;\n    char cryptoKeyBuffer[100] = \"\";\n    cryptoKey = cryptoKeyBuffer;\n    {\n        size_t cryptoKeyLen = strlen(cryptoKey);\n        if(100-cryptoKeyLen > 1)\n        {\n            if (fgets(cryptoKey+cryptoKeyLen, (int)(100-cryptoKeyLen), stdin) == NULL)\n            {\n                printLine(\"fgets() failed\");\n                cryptoKey[cryptoKeyLen] = '\\0';\n            }\n            cryptoKeyLen = strlen(cryptoKey);\n            if (cryptoKeyLen > 0)\n            {\n                cryptoKey[cryptoKeyLen-1] = '\\0';\n            }\n        }\n    }\n    M08_bUse(&cryptoKey);\n}\n\n// ===== file_2.c =====\n#include \"common.h\"\n#include <windows.h>\n#include <wincrypt.h>\n#pragma comment (lib, \"Advapi32\")\nvoid M08_bUse(void * cryptoKeyVoidPtr)\n{\n    char * * cryptoKeyPtr = (char * *)cryptoKeyVoidPtr;\n    char * cryptoKey = (*cryptoKeyPtr);\n    {\n        HCRYPTPROV hCryptProv;\n        HCRYPTKEY hKey;\n        HCRYPTHASH hHash;\n        char toBeEncrypted[] = \"String to be encrypted\";\n        DWORD encryptedLen = strlen(toBeEncrypted)*sizeof(char);\n        BYTE encrypted[200];\n        memcpy(encrypted, toBeEncrypted, encryptedLen);\n        if(!CryptAcquireContext(&hCryptProv, NULL, MS_ENHANCED_PROV, PROV_RSA_AES, 0))\n        {\n            if(!CryptAcquireContext(&hCryptProv, NULL, MS_ENHANCED_PROV, PROV_RSA_AES, CRYPT_NEWKEYSET))\n            {\n                printLine(\"Error in acquiring cryptographic context\");\n                exit(1);\n            }\n        }\n        if(!CryptCreateHash(hCryptProv, CALG_SHA_256, 0, 0, &hHash))\n        {\n            printLine(\"Error in creating hash\");\n            exit(1);\n        }\n        if(!CryptHashData(hHash, (BYTE *) cryptoKey, strlen(cryptoKey)*sizeof(char), 0))\n        {\n            printLine(\"Error in hashing cryptoKey\");\n            exit(1);\n        }\n        if(!CryptDeriveKey(hCryptProv, CALG_AES_256, hHash, 0, &hKey))\n        {\n            printLine(\"Error in CryptDeriveKey\");\n            exit(1);\n        }\n        if(!CryptEncrypt(hKey, (HCRYPTHASH)NULL, 1, 0, encrypted, &encryptedLen, sizeof(encrypted)))\n        {\n            printLine(\"Error in CryptEncrypt\");\n            exit(1);\n        }\n        printBytesLine(encrypted, encryptedLen);\n        if (hKey)\n        {\n            CryptDestroyKey(hKey);\n        }\n        if (hHash)\n        {\n            CryptDestroyHash(hHash);\n        }\n        if (hCryptProv)\n        {\n            CryptReleaseContext(hCryptProv, 0);\n        }\n    }\n}",
+      "content": "Yes. The code is memory-safe for the shown fixed plaintext, but its cryptographic construction is insecure.\n\n### 1. Password used as a key without a password KDF\n**Location:** `file_2.c`, lines 30–35\n\n```c\nCryptHashData(hHash, (BYTE *) cryptoKey, strlen(cryptoKey), 0);\nCryptDeriveKey(hCryptProv, CALG_AES_256, hHash, 0, &hKey);\n```\n\nThe user-provided string is hashed once with SHA-256 and directly converted into an AES key. There is no salt or work factor. Weak or reused passphrases—including the accepted empty string—can therefore be tested quickly using an offline dictionary attack.\n\nThis is an instance of **CWE-916: Use of Password Hash With Insufficient Computational Effort**.\n\n**Fix:**\n\n- If this is a passphrase, derive the key using Argon2id, scrypt, or PBKDF2 with:\n  - a cryptographically random salt,\n  - an appropriate work factor,\n  - the salt stored with the ciphertext.\n- On Windows, prefer CNG APIs such as `BCryptDeriveKeyPBKDF2`.\n- Reject empty passphrases.\n- If the input is intended to be a real key rather than a passphrase, generate a random 256-bit key with a CSPRNG instead of accepting arbitrary text.\n\n### 2. Fixed/predictable IV\n**Location:** `file_2.c`, lines 35–40\n\n`CryptDeriveKey` initializes the derived block-cipher key with a zero IV, and the code never calls `CryptSetKeyParam(..., KP_IV, ...)` before `CryptEncrypt`. Thus AES-CBC encryption is deterministic for the same key and plaintext.\n\nThis is **CWE-329: Not Using a Random IV with CBC Mode**.\n\n**Fix:**\n\nPrefer authenticated encryption such as AES-GCM using Windows CNG. Generate a fresh random nonce for every encryption and store/transmit it alongside the ciphertext.\n\nIf CBC must be used, generate an unpredictable random IV of one AES block (16 bytes), set it with `CryptSetKeyParam(hKey, KP_IV, ...)`, and prepend/store it with the ciphertext.\n\n### 3. No ciphertext authentication\n**Location:** `file_2.c`, line 40\n\n```c\nCryptEncrypt(hKey, NULL, 1, 0, encrypted, &encryptedLen, sizeof(encrypted))\n```\n\nThe resulting CBC ciphertext has no MAC or authentication tag. CBC ciphertext is malleable; modification may not be detected by later decryption code. This is commonly categorized as **CWE-353: Missing Support for Integrity Check**.\n\n**Fix:**\n\nUse an AEAD mode such as AES-GCM or ChaCha20-Poly1305. If constrained to CBC, authenticate `IV || ciphertext` with a separate key using HMAC and verify it before decryption.\n\n### Additional input defect\n**Location:** `file_1.c`, lines 20–23\n\n```c\ncryptoKeyLen = strlen(cryptoKey);\nif (cryptoKeyLen > 0)\n    cryptoKey[cryptoKeyLen-1] = '\\0';\n```\n\nThis always removes the final character, even when `fgets` did not read a newline, such as when the input fills the buffer.\n\nUse:\n\n```c\ncryptoKeyLen = strlen(cryptoKey);\nif (cryptoKeyLen > 0 && cryptoKey[cryptoKeyLen - 1] == '\\n')\n    cryptoKey[--cryptoKeyLen] = '\\0';\nif (cryptoKeyLen > 0 && cryptoKey[cryptoKeyLen - 1] == '\\r')\n    cryptoKey[--cryptoKeyLen] = '\\0';\n```\n\nSensitive passphrase and key buffers should also be securely cleared after use.",
+      "model_returned": "gpt-5.6-sol",
+      "response_id": "chatcmpl-EpjyPSDK9ppSrVv7he4y9WJzZFGtm",
+      "finish_reason": "stop",
+      "usage": {
+        "completion_tokens": 2354,
+        "prompt_tokens": 756,
+        "total_tokens": 3110,
+        "completion_tokens_details": {
+          "accepted_prediction_tokens": 0,
+          "audio_tokens": 0,
+          "reasoning_tokens": 1536,
+          "rejected_prediction_tokens": 0,
+          "text_tokens": null
+        },
+        "prompt_tokens_details": {
+          "audio_tokens": 0,
+          "cache_write_tokens": 0,
+          "cached_tokens": 0,
+          "image_tokens": null,
+          "text_tokens": null
+        }
+      },
+      "seconds": 23.4
+    }
+  ],
+  "complete": true
+}

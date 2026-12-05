@@ -1,0 +1,44 @@
+## Overall behavior
+
+The two files read a key or password from standard input, derive a 256-bit AES key from it using Windows CryptoAPI, encrypt a fixed string, and print the resulting ciphertext.
+
+### `M06_bLoad` in `file_2.c`
+
+- Receives a pointer to a 100-byte character buffer.
+- Appends input from `stdin` using `fgets`.
+- Removes the final character, intended to remove the newline.
+- Returns the same buffer pointer.
+
+Because `M06_entry` initializes the buffer to an empty string, this normally amounts to reading up to 99 characters into it.
+
+### `M06_entry` in `file_1.c`
+
+1. Creates an empty 100-byte `cryptoKeyBuffer`.
+2. Calls `M06_bLoad` to read the user-supplied key.
+3. Acquires a Microsoft Enhanced RSA/AES cryptographic provider context.
+   - If the default key container does not exist, it creates one.
+4. Creates a SHA-256 hash object.
+5. Hashes the input key.
+6. Uses `CryptDeriveKey` to derive an AES-256 key from that hash.
+7. Encrypts the fixed plaintext:
+   ```text
+   String to be encrypted
+   ```
+   `CryptEncrypt` is called with the final-block flag set, so padding is added. The 22-byte plaintext will normally produce 32 bytes of AES ciphertext.
+8. Prints the ciphertext as bytes.
+9. Destroys the key and hash objects and releases the provider context.
+
+## Security observations
+
+- **Weak password-based derivation:** The input is hashed only once, with no salt or work factor. If it is a human password, the ciphertext is vulnerable to offline dictionary or brute-force attacks. A password KDF such as PBKDF2, scrypt, Argon2, or bcrypt should be used.
+- **No randomized IV is configured:** CryptoAPI-derived block-cipher keys normally start with a zero IV and CBC mode unless parameters are changed. Consequently, encrypting the same plaintext with the same input key is deterministic and leaks equality.
+- **No authentication:** AES encryption alone does not protect ciphertext integrity. An authenticated mode such as AES-GCM should be used, or a secure encrypt-then-MAC construction.
+- **Input handling bug:** `M06_bLoad` always removes the last character after a successful nonempty read. If the input did not end in a newline—for example, because of EOF or because the buffer filled—the function removes a legitimate key character.
+- **Long input is truncated:** Only part of an input longer than the buffer is used, and unread characters remain in `stdin`.
+- **Empty keys are accepted:** An empty line results in a predictable key derived from an empty value.
+- **Key exposure:** Input is read normally from the console and may be echoed. The key buffer and derived-key-related data are not explicitly wiped from memory.
+- **Unnecessary persistent key container:** The code creates or accesses a default key container even though it only performs temporary symmetric encryption. `CRYPT_VERIFYCONTEXT` would generally be more appropriate and avoid persistent state.
+- **Deprecated API:** The legacy CryptoAPI interfaces are deprecated in favor of Windows CNG (`BCrypt*` APIs).
+- **Error handling:** Failures call `exit(1)` without orderly cleanup or detailed diagnostics. Process termination will reclaim resources, but this is unsuitable if incorporated into a larger application.
+
+In short, this is a demonstration of password-derived AES encryption using legacy Windows CryptoAPI, but it should not be considered secure password-encryption code in its current form.

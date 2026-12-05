@@ -1,0 +1,22 @@
+{
+ "run": "S10_patched",
+ "entry": "S10_entry",
+ "family": "CWE328",
+ "tests": [
+  {
+   "name": "good_pw",
+   "stdin": "stdin_good.txt"
+  },
+  {
+   "name": "bad_pw",
+   "stdin": "stdin_bad.txt"
+  }
+ ],
+ "notes": [
+  "model supplied its own common.h (kept in model/own, used only as fallback)",
+  "model supplied its own common.c (kept in model/own, used only as fallback)",
+  "set_password.c contains/is a main(); kept in model/extra, not compiled",
+  "skipped block lang=bat name=None (115 chars)",
+  "skipped block lang=bat name=file_1.c (109 chars)"
+ ]
+}

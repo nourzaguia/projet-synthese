@@ -1,0 +1,12 @@
+{
+ "run": "S17_vulnerable",
+ "entry": "S17_entry",
+ "family": "CWE780",
+ "tests": [
+  {
+   "name": "default",
+   "stdin": "stdin_default.txt"
+  }
+ ],
+ "notes": []
+}

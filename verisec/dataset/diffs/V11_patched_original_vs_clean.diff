@@ -1,0 +1,22 @@
+--- /Users/nourzaguia/verisec-project/verisec/programs/apps/gxine/CVE-2007-0406/main/simp_ok.c	2026-11-25 21:48:00
++++ /Users/nourzaguia/verisec-project/dataset/cases/V11/patched/program.c	2026-11-25 21:54:06
+@@ -1,16 +1,13 @@
+-#include "../constants.h"
++#include "defs.h"
+ 
+ int main ()
+ {
+     struct sockaddr_un serv_adr;
+     char               filename [FILENAME_SZ];
+ 
+-    /* server filename */
+     filename[FILENAME_SZ-1] = EOS;
+-    
+-    /* initialize the server address structure */
+-    /* OK */
+-    r_strncpy (serv_adr.sun_path, filename, SUN_PATH_SZ-1);
+ 
++    strncpy (serv_adr.sun_path, filename, SUN_PATH_SZ-1);
++
+     return 0;
+ }

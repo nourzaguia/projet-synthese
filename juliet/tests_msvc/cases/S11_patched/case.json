@@ -1,0 +1,20 @@
+{
+ "run": "S11_patched",
+ "entry": "S11_entry",
+ "family": "CWE328",
+ "tests": [
+  {
+   "name": "good_pw",
+   "stdin": "stdin_good.txt"
+  },
+  {
+   "name": "bad_pw",
+   "stdin": "stdin_bad.txt"
+  }
+ ],
+ "notes": [
+  "skipped block lang=text name=None (32 chars)",
+  "skipped block lang=text name=None (76 chars)",
+  "model supplied its own common.h (kept in model/own, used only as fallback)"
+ ]
+}

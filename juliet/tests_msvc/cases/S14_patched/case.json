@@ -1,0 +1,12 @@
+{
+ "run": "S14_patched",
+ "entry": "S14_entry",
+ "family": "CWE338",
+ "tests": [
+  {
+   "name": "default",
+   "stdin": "stdin_default.txt"
+  }
+ ],
+ "notes": []
+}

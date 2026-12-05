@@ -1,0 +1,12 @@
+{
+ "run": "M12_patched",
+ "entry": "M12_entry",
+ "family": "CWE321",
+ "tests": [
+  {
+   "name": "default",
+   "stdin": "stdin_default.txt"
+  }
+ ],
+ "notes": []
+}

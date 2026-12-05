@@ -1,0 +1,18 @@
+Line numbers below are counted exactly as shown in each file.
+
+| Severity | Location | CWE | Vulnerability |
+|---|---|---|---|
+| High | `file_1.c:2`, used at `file_1.c:13–15` | **CWE-321: Use of Hard-coded Cryptographic Key** | The encryption secret `"abc123XYZ"` is embedded in the source and therefore in the compiled executable. Anyone who obtains the program can recover it and derive the same AES key. |
+| High | `file_2.c:24–34` | **CWE-916: Use of Password Hash With Insufficient Computational Effort**; possibly **CWE-759: Use of a One-Way Hash without a Salt** | The short key string is hashed once with SHA-256 and passed to `CryptDeriveKey`. There is no random salt or expensive password-based KDF, making dictionary and brute-force attacks inexpensive if the ciphertext is available. |
+| High/Medium | `file_2.c:34–39` | **CWE-329: Generation of Predictable IV with CBC Mode** | The code never sets or randomizes an IV. With Microsoft CryptoAPI, an AES key derived by `CryptDeriveKey` normally starts with a zero IV and the provider's default CBC mode. Reusing that IV with the same key makes encryption deterministic and leaks equality/prefix relationships between plaintexts. |
+| Medium | `file_2.c:39` | **CWE-353: Missing Support for Integrity Check** | `CryptEncrypt` provides encryption but no message authentication. CBC ciphertext can be modified without reliable detection, potentially enabling malleability or padding-oracle attacks depending on how decryption is implemented elsewhere. An authenticated mode such as AES-GCM should be used. |
+| Low/Latent | `file_1.c:13` | **CWE-120: Buffer Copy without Checking Size of Input** | `strcpy` performs no bounds check. The current constant fits in the 100-byte destination, so there is **no overflow with the code exactly as shown**. It becomes exploitable if `KEY_TEXT` or the source is later changed to exceed 99 bytes plus the terminator. |
+| Low | `file_1.c:11–16` | **CWE-316: Cleartext Storage of Sensitive Information in Memory** (possible classification) | The plaintext key is kept in a stack buffer and is not securely erased after use. It may remain in stack memory and potentially appear in crash dumps or process-memory disclosures. This is secondary to the hard-coded-key issue. |
+| Low/Context-dependent | `file_2.c:20–21, 26–27, 31–32, 36–37, 41–42` | **CWE-703: Improper Check or Handling of Exceptional Conditions** / **CWE-248: Uncaught Exception** (approximate) | Every cryptographic error terminates the whole process with `exit(1)`. If an attacker can cause provider or resource failures, this could become a denial-of-service condition. A library-style function should return an error and clean up through a common cleanup path. |
+
+### Other observations
+
+- `cryptoKeyArray` is mostly uninitialized (`file_1.c:10`), but only initialized element `[2]` is read, so this is **not a vulnerability as currently written**.
+- The copies into `encrypted[200]` at `file_2.c:14–15` are safe for the fixed 22-byte plaintext.
+- The key, hash, and provider handles are initialized successfully before reaching their cleanup checks, so there is no demonstrated use of uninitialized handles on the successful path.
+- AES-256 itself is not weak; the main cryptographic problems are key management, derivation, IV handling, and lack of authentication.

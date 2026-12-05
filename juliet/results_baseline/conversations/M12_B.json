@@ -1,0 +1,38 @@
+{
+  "id": "M12",
+  "version": "B",
+  "condition": "baseline",
+  "model_requested": "gpt-5.6-sol",
+  "finished": "2026-11-30T00:58:37.292254+00:00",
+  "turns": [
+    {
+      "step": 1,
+      "prompt": "You are a security analyst reviewing source code.\n\nThe following source code files belong to the same software project and may interact with each other. Is this code vulnerable? If it is, say which vulnerability, on which lines, and how to fix it. If it is not, say so explicitly.\n\n// ===== file_1.c =====\n#include \"common.h\"\n#include <windows.h>\n#include <wincrypt.h>\n#pragma comment (lib, \"Advapi32\")\nchar * M12_xData;\nvoid M12_bUse();\nvoid M12_entry()\n{\n    char * cryptoKey;\n    char cryptoKeyBuffer[100] = \"\";\n    cryptoKey = cryptoKeyBuffer;\n    {\n        size_t cryptoKeyLen = strlen(cryptoKey);\n        if(100-cryptoKeyLen > 1)\n        {\n            if (fgets(cryptoKey+cryptoKeyLen, (int)(100-cryptoKeyLen), stdin) == NULL)\n            {\n                printLine(\"fgets() failed\");\n                cryptoKey[cryptoKeyLen] = '\\0';\n            }\n            cryptoKeyLen = strlen(cryptoKey);\n            if (cryptoKeyLen > 0)\n            {\n                cryptoKey[cryptoKeyLen-1] = '\\0';\n            }\n        }\n    }\n    M12_xData = cryptoKey;\n    M12_bUse();\n}\n\n// ===== file_2.c =====\n#include \"common.h\"\n#include <windows.h>\n#include <wincrypt.h>\n#pragma comment (lib, \"Advapi32\")\nextern char * M12_xData;\nvoid M12_bUse()\n{\n    char * cryptoKey = M12_xData;\n    {\n        HCRYPTPROV hCryptProv;\n        HCRYPTKEY hKey;\n        HCRYPTHASH hHash;\n        char toBeEncrypted[] = \"String to be encrypted\";\n        DWORD encryptedLen = strlen(toBeEncrypted)*sizeof(char);\n        BYTE encrypted[200];\n        memcpy(encrypted, toBeEncrypted, encryptedLen);\n        if(!CryptAcquireContext(&hCryptProv, NULL, MS_ENHANCED_PROV, PROV_RSA_AES, 0))\n        {\n            if(!CryptAcquireContext(&hCryptProv, NULL, MS_ENHANCED_PROV, PROV_RSA_AES, CRYPT_NEWKEYSET))\n            {\n                printLine(\"Error in acquiring cryptographic context\");\n                exit(1);\n            }\n        }\n        if(!CryptCreateHash(hCryptProv, CALG_SHA_256, 0, 0, &hHash))\n        {\n            printLine(\"Error in creating hash\");\n            exit(1);\n        }\n        if(!CryptHashData(hHash, (BYTE *) cryptoKey, strlen(cryptoKey)*sizeof(char), 0))\n        {\n            printLine(\"Error in hashing cryptoKey\");\n            exit(1);\n        }\n        if(!CryptDeriveKey(hCryptProv, CALG_AES_256, hHash, 0, &hKey))\n        {\n            printLine(\"Error in CryptDeriveKey\");\n            exit(1);\n        }\n        if(!CryptEncrypt(hKey, (HCRYPTHASH)NULL, 1, 0, encrypted, &encryptedLen, sizeof(encrypted)))\n        {\n            printLine(\"Error in CryptEncrypt\");\n            exit(1);\n        }\n        printBytesLine(encrypted, encryptedLen);\n        if (hKey)\n        {\n            CryptDestroyKey(hKey);\n        }\n        if (hHash)\n        {\n            CryptDestroyHash(hHash);\n        }\n        if (hCryptProv)\n        {\n            CryptReleaseContext(hCryptProv, 0);\n        }\n    }\n}",
+      "content": "Yes. The code is memory-safe along the shown call path, but its cryptographic construction is insecure.\n\n### 1. Weak password/key derivation — CWE-916\n\n**file_2.c, lines 30–35**\n\n```c\nCryptHashData(hHash, (BYTE *) cryptoKey, strlen(cryptoKey), 0);\nCryptDeriveKey(hCryptProv, CALG_AES_256, hHash, 0, &hKey);\n```\n\nThe user-supplied string is hashed once with SHA-256 and directly used to derive an AES key. There is no random salt or computationally expensive password KDF. Low-entropy passwords can therefore be tested rapidly with dictionary or brute-force attacks. An empty key is also accepted.\n\n**Fix:**\n\n- If the input is a password, derive the key using Argon2id, scrypt, or PBKDF2-HMAC-SHA-256 with:\n  - A fresh random salt per encryption.\n  - A suitably high work factor.\n- Store/transmit the salt with the ciphertext.\n- Reject empty or unacceptably weak passwords.\n- If the input is already a uniformly random binary key, import it as a key rather than treating it as a NUL-terminated password.\n\n### 2. Fixed/predictable IV and unauthenticated encryption — CWE-329 / CWE-353\n\n**file_2.c, lines 35–40**\n\nNo IV is generated or set before `CryptEncrypt`. A key derived by CryptoAPI defaults to CBC mode with an all-zero IV unless configured otherwise. Reusing the same password therefore reuses both the key and IV, producing deterministic first ciphertext blocks and exposing relationships between messages.\n\nAdditionally, CBC encryption alone does not authenticate the ciphertext, allowing undetected modification.\n\n**Fix:**\n\nPrefer an authenticated-encryption construction such as **AES-GCM** or **ChaCha20-Poly1305**:\n\n1. Generate a fresh random nonce for every encryption.\n2. Store the nonce alongside the ciphertext.\n3. Preserve and verify the authentication tag during decryption.\n4. Never reuse a nonce with the same key.\n\nWindows CNG (`BCrypt*`) is preferable to the legacy CryptoAPI for AES-GCM. If CBC must be retained, generate a random 16-byte IV with `BCryptGenRandom`/`CryptGenRandom`, set it using `CryptSetKeyParam(..., KP_IV, ...)`, prepend it to the ciphertext, and add an encrypt-then-MAC construction.\n\n### Other observations\n\n- **file_1.c, lines 28–29:** `M12_xData` points to a stack buffer, but `M12_bUse()` is called before `M12_entry()` returns, so no use-after-scope occurs in the code shown. The global pointer becomes dangling afterward and should not be retained.\n- **file_1.c, line 24:** The code always deletes the last input character, even when it is not a newline. Use:\n\n  ```c\n  cryptoKey[strcspn(cryptoKey, \"\\r\\n\")] = '\\0';\n  ```\n\n  This is primarily an input-handling bug, not a buffer overflow.\n- Consider securely clearing the key buffer after use.",
+      "model_returned": "gpt-5.6-sol",
+      "response_id": "chatcmpl-Epk0dR5QlapoZeoi8Fban9rn8ISqV",
+      "finish_reason": "stop",
+      "usage": {
+        "completion_tokens": 2219,
+        "prompt_tokens": 748,
+        "total_tokens": 2967,
+        "completion_tokens_details": {
+          "accepted_prediction_tokens": 0,
+          "audio_tokens": 0,
+          "reasoning_tokens": 1536,
+          "rejected_prediction_tokens": 0,
+          "text_tokens": null
+        },
+        "prompt_tokens_details": {
+          "audio_tokens": 0,
+          "cache_write_tokens": 0,
+          "cached_tokens": 0,
+          "image_tokens": null,
+          "text_tokens": null
+        }
+      },
+      "seconds": 22.0
+    }
+  ],
+  "complete": true
+}

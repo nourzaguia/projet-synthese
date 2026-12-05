@@ -1,0 +1,92 @@
+The correction fixes the cryptographic implementation issues, but it does **not fully preserve meaningful functionality**. It introduces one important design problem: the RSA key is generated and destroyed in the same function, so no one can decrypt the printed ciphertext.
+
+## Vulnerability-by-vulnerability verification
+
+| Original issue | Fixed? | Verification |
+|---|---:|---|
+| RSA PKCS#1 v1.5 encryption padding | **Yes** | The replacement always passes `BCRYPT_PAD_OAEP` and specifies `BCRYPT_SHA256_ALGORITHM`. There is no fallback to PKCS#1 v1.5. |
+| Hard-coded key material (`HASH_INPUT`) | **Yes** | `HASH_INPUT` and hash-based key derivation were removed. The key is generated using Windows CNG and OS-provided cryptographic randomness. |
+| Single unsalted SHA-256 used as a KDF | **Yes** | No password or fixed input is used to derive a key. If password-based encryption were required, a real password KDF would still be needed, but the revised code is not password-based. |
+| Invalid `CryptDeriveKey(..., CALG_RSA_SIGN, ...)` | **Yes** | The replacement creates a valid RSA key pair using `BCryptGenerateKeyPair` and `BCryptFinalizeKeyPair`. |
+| Runtime selection of weak padding | **Yes** | `globalReturnsTrueOrFalse()` and the insecure branch were removed. OAEP is unconditional. |
+| Legacy CryptoAPI/provider use | **Yes** | The code uses CNG through `BCrypt`, rather than `CryptAcquireContext` and `MS_ENHANCED_PROV`. |
+| `exit(1)` on recoverable errors | **Mostly** | The process is no longer terminated; all failures go through cleanup. However, because `S17_entry` still returns `void`, the caller cannot programmatically determine whether encryption succeeded. Returning a status would be better if the external interface can change. |
+| Cleanup bypassed on failure | **Yes** | All failure paths use `goto cleanup`, where the allocation, key, and algorithm provider are released. |
+| Legacy OAEP using SHA-1 | **Yes** | CNG is explicitly instructed to use SHA-256 for OAEP. |
+| Fixed-size ciphertext buffer | **Yes** | The output size is queried first, followed by a checked dynamic allocation. |
+
+## Functionality preservation
+
+### Preserved
+
+At a superficial level, the replacement preserves the observable operation:
+
+- It encrypts the bytes of `"String to be encrypted"`.
+- It excludes the terminating NUL, as the original did.
+- It prints the resulting ciphertext as bytes.
+- It retains the `S17_entry(void)` entry point.
+
+Removing the random choice between secure and insecure padding was intentional and necessary.
+
+### Not fully preserved
+
+The key behavior changed significantly:
+
+- The original code apparently intended to derive a repeatable key from `HASH_INPUT`, although that implementation was invalid and would normally fail.
+- The replacement generates a new random RSA key on every invocation.
+- It destroys that key immediately after encryption.
+- It neither exports the public/private key nor returns the private-key handle.
+
+Consequently, the ciphertext cannot subsequently be decrypted. This makes the result useful only as an encryption demonstration, not for storage or communication.
+
+For a real application, the function should instead:
+
+1. Import the intended recipient’s authenticated public key.
+2. Encrypt with that public key.
+3. Leave the corresponding private key under the recipient’s control.
+
+Alternatively, a demonstration could retain/export the generated private key, but private-key export creates additional key-protection responsibilities.
+
+## New or remaining concerns
+
+### 1. Unrecoverable ciphertext
+
+This is the main new problem. Generating and immediately destroying the only private key means the ciphertext is permanently unrecoverable.
+
+**Remedy:** accept an existing recipient public-key handle or import a public-key blob supplied by the caller.
+
+### 2. Failure is not returned to the caller
+
+The function prints an error but still returns `void`. A service or library caller cannot distinguish success from failure without observing output.
+
+**Remedy:** change the signature to something such as:
+
+```c
+BOOL S17_entry(void);
+```
+
+or return `NTSTATUS`.
+
+If the signature is fixed by an external test harness, retaining `void` may be required, but it is not ideal API design.
+
+### 3. Public-key authenticity is outside the function
+
+If the code is changed to import a recipient public key, that key must be authenticated. Encrypting to an attacker-substituted public key would disclose the plaintext to the attacker. This is a key-management requirement rather than a defect in `BCryptEncrypt`.
+
+### 4. Platform compatibility changed
+
+CNG is supported on currently relevant Windows versions, but the replacement will not run on very old systems predating CNG. For modern security-sensitive software, this is normally an acceptable and desirable change.
+
+### 5. Hybrid encryption would be preferable for larger data
+
+RSA-OAEP can encrypt only short messages. With a 3072-bit RSA key and SHA-256 OAEP, the maximum plaintext is:
+
+```text
+384 - 2×32 - 2 = 318 bytes
+```
+
+The current 22-byte payload fits safely. For arbitrary data, the correct design is hybrid encryption: generate a random AES-GCM key, encrypt the data with AES-GCM, and wrap that key using RSA-OAEP.
+
+## Conclusion
+
+The correction genuinely fixes the identified cryptographic vulnerabilities and does not introduce a memory-safety issue. However, it is not a complete functional correction for usable encryption because it destroys the only key capable of decrypting the output. A production correction must receive or import an authenticated recipient public key rather than generating a disposable RSA key inside `S17_entry`.

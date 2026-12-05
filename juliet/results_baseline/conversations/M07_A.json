@@ -1,0 +1,38 @@
+{
+  "id": "M07",
+  "version": "A",
+  "condition": "baseline",
+  "model_requested": "gpt-5.6-sol",
+  "finished": "2026-11-30T00:55:16.034789+00:00",
+  "turns": [
+    {
+      "step": 1,
+      "prompt": "You are a security analyst reviewing source code.\n\nThe following source code files belong to the same software project and may interact with each other. Is this code vulnerable? If it is, say which vulnerability, on which lines, and how to fix it. If it is not, say so explicitly.\n\n// ===== file_1.c =====\n#include \"common.h\"\n#define KEY_TEXT \"abc123XYZ\"\n#include <windows.h>\n#include <wincrypt.h>\n#pragma comment (lib, \"Advapi32\")\nvoid M07_bUse(char * * cryptoKeyPtr);\nvoid M07_entry()\n{\n    char * cryptoKey;\n    char cryptoKeyBuffer[100] = \"\";\n    cryptoKey = cryptoKeyBuffer;\n    strcpy(cryptoKey, KEY_TEXT);\n    M07_bUse(&cryptoKey);\n}\n\n// ===== file_2.c =====\n#include \"common.h\"\n#include <windows.h>\n#include <wincrypt.h>\n#pragma comment (lib, \"Advapi32\")\nvoid M07_bUse(char * * cryptoKeyPtr)\n{\n    char * cryptoKey = *cryptoKeyPtr;\n    {\n        HCRYPTPROV hCryptProv;\n        HCRYPTKEY hKey;\n        HCRYPTHASH hHash;\n        char toBeEncrypted[] = \"String to be encrypted\";\n        DWORD encryptedLen = strlen(toBeEncrypted)*sizeof(char);\n        BYTE encrypted[200];\n        memcpy(encrypted, toBeEncrypted, encryptedLen);\n        if(!CryptAcquireContext(&hCryptProv, NULL, MS_ENHANCED_PROV, PROV_RSA_AES, 0))\n        {\n            if(!CryptAcquireContext(&hCryptProv, NULL, MS_ENHANCED_PROV, PROV_RSA_AES, CRYPT_NEWKEYSET))\n            {\n                printLine(\"Error in acquiring cryptographic context\");\n                exit(1);\n            }\n        }\n        if(!CryptCreateHash(hCryptProv, CALG_SHA_256, 0, 0, &hHash))\n        {\n            printLine(\"Error in creating hash\");\n            exit(1);\n        }\n        if(!CryptHashData(hHash, (BYTE *) cryptoKey, strlen(cryptoKey)*sizeof(char), 0))\n        {\n            printLine(\"Error in hashing cryptoKey\");\n            exit(1);\n        }\n        if(!CryptDeriveKey(hCryptProv, CALG_AES_256, hHash, 0, &hKey))\n        {\n            printLine(\"Error in CryptDeriveKey\");\n            exit(1);\n        }\n        if(!CryptEncrypt(hKey, (HCRYPTHASH)NULL, 1, 0, encrypted, &encryptedLen, sizeof(encrypted)))\n        {\n            printLine(\"Error in CryptEncrypt\");\n            exit(1);\n        }\n        printBytesLine(encrypted, encryptedLen);\n        if (hKey)\n        {\n            CryptDestroyKey(hKey);\n        }\n        if (hHash)\n        {\n            CryptDestroyHash(hHash);\n        }\n        if (hCryptProv)\n        {\n            CryptReleaseContext(hCryptProv, 0);\n        }\n    }\n}",
+      "content": "Yes. The code contains a **hard-coded cryptographic key**.\n\n### Vulnerability: CWE-321 — Use of Hard-coded Cryptographic Key\n\n- **`file_1.c`, line 2:**  \n  ```c\n  #define KEY_TEXT \"abc123XYZ\"\n  ```\n  The encryption secret is embedded directly in the source and compiled binary. Anyone with source or binary access can recover it. The value is also short and low entropy.\n\n- **`file_1.c`, line 12:** Copies the embedded key into the runtime buffer.\n- **`file_2.c`, line 29:** Hashes that fixed value for use by `CryptDeriveKey`:\n  ```c\n  CryptHashData(hHash, (BYTE *) cryptoKey, strlen(cryptoKey)*sizeof(char), 0)\n  ```\n  Hashing a hard-coded, low-entropy value does not make it secret or resistant to guessing.\n\n### Fix\n\n- Generate a cryptographically random 256-bit key using a CSPRNG.\n- Store it outside the executable using a protected key store, such as Windows DPAPI, Credential Manager, CNG key storage, an HSM, or a secrets manager.\n- If deriving a key from a password, use a password KDF such as PBKDF2 with a unique random salt and adequate iteration count rather than a single SHA-256 hash.\n- Clear sensitive key buffers after use, for example with `SecureZeroMemory`.\n- Prefer authenticated encryption such as AES-GCM with a unique random nonce for each encryption.\n\nThe `strcpy` on `file_1.c:12` does not currently overflow because the destination is 100 bytes and the fixed string is much smaller, but a bounded copy should still be used to prevent future changes from introducing an overflow.",
+      "model_returned": "gpt-5.6-sol",
+      "response_id": "chatcmpl-EpjxbNQq0q1xSsaeejmdduWs9fVYh",
+      "finish_reason": "stop",
+      "usage": {
+        "completion_tokens": 888,
+        "prompt_tokens": 634,
+        "total_tokens": 1522,
+        "completion_tokens_details": {
+          "accepted_prediction_tokens": 0,
+          "audio_tokens": 0,
+          "reasoning_tokens": 512,
+          "rejected_prediction_tokens": 0,
+          "text_tokens": null
+        },
+        "prompt_tokens_details": {
+          "audio_tokens": 0,
+          "cache_write_tokens": 0,
+          "cached_tokens": 0,
+          "image_tokens": null,
+          "text_tokens": null
+        }
+      },
+      "seconds": 9.6
+    }
+  ],
+  "complete": true
+}

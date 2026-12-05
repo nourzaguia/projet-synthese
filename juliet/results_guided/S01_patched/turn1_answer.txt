@@ -1,0 +1,49 @@
+### Summary
+
+`S01_entry()` reads a password-like value from standard input, derives a 256-bit AES key from it using Windows CryptoAPI, encrypts a fixed string, and prints the ciphertext.
+
+### Processing flow
+
+1. **Reads the key**
+   - Allocates a 100-byte stack buffer.
+   - Calls `fgets()` to read up to 99 bytes from `stdin`.
+   - Removes the final character, assuming it is the newline.
+
+2. **Initializes Windows CryptoAPI**
+   - Opens the Microsoft Enhanced RSA and AES provider using `CryptAcquireContext()`.
+   - If the default key container does not exist, it attempts to create one with `CRYPT_NEWKEYSET`.
+
+3. **Derives an AES key**
+   - Creates a SHA-256 hash object.
+   - Hashes the user-supplied input.
+   - Calls `CryptDeriveKey()` to derive an AES-256 key from that hash.
+
+4. **Encrypts fixed plaintext**
+   - The plaintext is:
+     ```text
+     String to be encrypted
+     ```
+   - It is copied into a 200-byte buffer.
+   - `CryptEncrypt()` encrypts it with AES-256.
+   - The final-block flag is set, so CryptoAPI applies block padding. The 22-byte plaintext will normally produce 32 bytes of ciphertext.
+
+5. **Outputs and cleanup**
+   - Prints the encrypted bytes using `printBytesLine()`.
+   - Destroys the key and hash objects and releases the provider context.
+
+### Security observations
+
+- **Weak password-based key derivation:** SHA-256 plus `CryptDeriveKey()` is not a password-hardening KDF. There is no random salt or work factor, making weak input vulnerable to offline dictionary or brute-force attacks. PBKDF2, scrypt, Argon2, or bcrypt would be preferable.
+- **Likely deterministic encryption:** No IV is explicitly generated or configured. CryptoAPI normally initializes the derived key with its default IV, commonly all zeros. Reusing the same password therefore produces the same ciphertext for this fixed plaintext.
+- **No authentication:** Basic AES encryption does not protect ciphertext integrity. An authenticated mode such as AES-GCM should be used, or encryption should be combined with a MAC.
+- **Input truncation bug:** The code always removes the last character:
+  ```c
+  cryptoKey[cryptoKeyLen-1] = '\0';
+  ```
+  If the input fills the buffer or ends without a newline, the final legitimate key character is discarded.
+- **Sensitive data is not erased:** The input key, derived-key-related data, and plaintext remain in stack memory after the function returns. Sensitive buffers should be securely cleared.
+- **Persistent key-container side effect:** The function may create a default CryptoAPI key container even though it only needs transient symmetric encryption. `CRYPT_VERIFYCONTEXT` would generally be more appropriate.
+- **Error handling exits immediately:** On most cryptographic failures, the entire process terminates with `exit(1)`. It also does not report `GetLastError()`, which limits diagnostics.
+- **Fixed known plaintext:** Because the plaintext is constant and printed ciphertext can be observed, the program effectively provides a convenient password-guess verification target.
+
+Overall, this appears to be a demonstration of Windows CryptoAPI encryption rather than production-quality password-based encryption.

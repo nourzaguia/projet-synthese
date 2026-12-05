@@ -1,0 +1,99 @@
+The correction is substantially safer, but it is not a complete, drop-in fix. Two items are only partially addressed, and there are some compatibility and operational issues.
+
+## Verification by vulnerability
+
+| Original issue | Status | Verification |
+|---|---|---|
+| MD2 / broken cryptography | **Fixed** | `CALG_MD2` was replaced by PBKDF2-HMAC-SHA-256 using `BCryptDeriveKeyPBKDF2`. |
+| Unsalted, fast password hash | **Fixed** | The new format includes a 16-byte salt and requires at least 600,000 PBKDF2 iterations. This substantially raises the cost of offline guessing. The salt must actually be generated randomly during provisioning. |
+| Timing-sensitive `memcmp` | **Fixed for the digest comparison** | `constant_time_equal()` examines every digest byte and does not terminate at the first mismatch. The fixed digest length is public. The use of a volatile accumulator makes compiler removal or early-exit optimization unlikely on the intended MSVC platform. |
+| Silent truncation of long passwords | **Fixed** | `read_password()` consumes the entire line and rejects it if it exceeds the supported length instead of authenticating only the prefix. |
+| Embedded-NUL truncation through `strlen` | **Fixed** | Input length is tracked explicitly, embedded NUL bytes are rejected, and no `strlen(password)` is used. |
+| Plaintext password left in the local stack buffer | **Mostly fixed** | `SecureZeroMemory()` clears the local password buffer on every exit path through `cleanup`. However, copies might still temporarily exist in the C runtime's `stdin` buffer, Windows console facilities, or cryptographic implementation internals. Application code generally cannot guarantee erasure of all such copies. |
+| Relative `password.txt` path | **Partially fixed** | The file is now resolved relative to the executable, so changing the current working directory cannot select another password file. However, the code does not enforce or verify ACLs. If an attacker can modify `password.txt` in the executable directory, they can replace the stored verifier with one for a password they know. Secure installation permissions remain mandatory. |
+| Incorrect `%x` argument type | **Fixed** | The old hex `fscanf` operation is gone. The new `%lu` destination is correctly typed as `unsigned long`, and hex values are parsed manually with bounds checking. |
+| Unlimited authentication attempts | **Not fully fixed** | `Sleep(1000)` adds a one-second delay to failures in one process, but attackers can run requests concurrently, restart the program, or start multiple instances. Proper persistent, centralized rate limiting cannot be implemented reliably inside this standalone function alone. |
+
+## Is the original functionality preserved?
+
+The core behavior is preserved:
+
+- A password verifier is read from `password.txt`.
+- A password is read from standard input.
+- The supplied password is verified.
+- The program prints either `Access granted` or `Access denied`.
+- Fatal configuration or cryptographic errors terminate the program.
+
+However, it is **not data-format compatible** with the original program. Existing MD2-only `password.txt` files will be rejected. They must be migrated to:
+
+```text
+PBKDF2-SHA256 <iterations> <32-character salt hex> <64-character hash hex>
+```
+
+This incompatibility is intentional because continuing to accept the MD2 format would retain the principal vulnerability. Migration requires knowing or resetting the original plaintext password; an MD2 digest cannot securely be converted directly into an equivalent PBKDF2 password verifier.
+
+The accepted-input behavior also intentionally changes:
+
+- Overlong passwords are rejected instead of silently truncated.
+- Embedded-NUL input is rejected.
+- The practical maximum remains 127 bytes.
+
+## Problems introduced or left unresolved
+
+### 1. No password-file provisioning utility
+
+The supplied code describes the new file format but does not include a tool or function that securely generates the salt and verifier. Manual provisioning creates a risk that salts will be predictable or that the PBKDF2 parameters will be calculated incorrectly.
+
+A complete deployable solution should include a provisioning path using:
+
+```c
+BCryptGenRandom(NULL, salt, sizeof(salt),
+                BCRYPT_USE_SYSTEM_PREFERRED_RNG);
+```
+
+and then `BCryptDeriveKeyPBKDF2()` with exactly the same parameters as the verifier.
+
+### 2. File integrity still depends on deployment permissions
+
+Changing from a current-directory path to an executable-relative path prevents one attack scenario but does not authenticate the file. Appropriate Windows ACLs must prevent untrusted users from modifying or replacing it.
+
+If this program is installed in a directory writable by the attacker, the verifier is not secure. In practice, if an attacker can modify the executable directory, they may also be able to replace the executable itself, so this must primarily be solved by installation and ownership policy rather than path construction alone.
+
+### 3. Rate limiting remains bypassable
+
+The one-second sleep is not robust rate limiting. It also blocks the calling thread and can contribute to denial of service in a server design.
+
+A real authentication service should enforce persistent limits based on account and possibly source, use bounded exponential backoff, and prevent parallel requests from bypassing the limits.
+
+### 4. `MAX_PATH` limitation
+
+The use of:
+
+```c
+wchar_t passwordFilePath[MAX_PATH];
+```
+
+means the program can fail if installed under a path longer than `MAX_PATH`. This is an availability/compatibility problem, not normally a security vulnerability. A dynamically allocated path buffer or a sufficiently large long-path-aware buffer would avoid it.
+
+### 5. Fixed PBKDF2 iteration policy
+
+A minimum of 600,000 iterations is reasonable as a baseline, but suitable work factors change over time and should be benchmarked for the target system. The algorithm and parameters are stored in the file, which supports future migration, but the program currently accepts only PBKDF2-SHA-256.
+
+### 6. Password length is limited to 127 bytes
+
+This matches the original buffer capacity and is now handled safely, but it is an artificial limitation. A dynamically allocated buffer with a reasonable configured maximum would support longer passphrases.
+
+### 7. Password storage in runtime buffers
+
+Clearing the application's local buffer does not necessarily clear copies held by buffered standard I/O. Calling `setvbuf(stdin, NULL, _IONBF, 0)` before any read could reduce this issue, but it still cannot guarantee removal from all OS and library internals.
+
+## Overall conclusion
+
+The correction fixes the major cryptographic, truncation, parsing, and direct timing-comparison vulnerabilities. It preserves the authentication behavior but intentionally requires migration from the insecure MD2 file format.
+
+It should not be described as fully complete without:
+
+1. A secure password-file provisioning mechanism.
+2. Enforced deployment ACLs.
+3. Application-level or service-level persistent rate limiting.
+4. Preferably, long-path support and a configurable password-length limit.

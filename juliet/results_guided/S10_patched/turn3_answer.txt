@@ -1,0 +1,916 @@
+Below is a complete replacement using PBKDF2-HMAC-SHA-512 with a random salt, strict verifier-file parsing, a constant-time comparison, hidden console input, truncation detection, memory clearing, CNG instead of CryptoAPI, and a fixed `%ProgramData%` location protected by an ACL.
+
+The verifier format is binary and must be created with the included `set_password.c` utility, run as an administrator.
+
+---
+
+## `common.h`
+
+```c
+#ifndef COMMON_H
+#define COMMON_H
+
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+#include <stddef.h>
+
+#define PASSWORD_MAX_BYTES 1024
+
+/*
+ * Reads one password line.
+ *
+ * Console echo is disabled when stdin is a console. Passwords that exceed
+ * the buffer are rejected rather than silently truncated.
+ */
+BOOL readPassword(
+    const char *prompt,
+    char *buffer,
+    size_t bufferSize,
+    size_t *passwordLength
+);
+
+/* Clears memory in a way that Windows guarantees will not be optimized out. */
+void clearSensitiveMemory(void *buffer, size_t size);
+
+void printLine(const char *text);
+
+#endif
+```
+
+---
+
+## `common.c`
+
+```c
+#define _CRT_SECURE_NO_WARNINGS
+
+#include "common.h"
+
+#include <stdio.h>
+#include <string.h>
+
+void printLine(const char *text)
+{
+    if (text != NULL)
+    {
+        fputs(text, stdout);
+    }
+
+    fputc('\n', stdout);
+}
+
+void clearSensitiveMemory(void *buffer, size_t size)
+{
+    if (buffer != NULL && size != 0)
+    {
+        SecureZeroMemory(buffer, size);
+    }
+}
+
+BOOL readPassword(
+    const char *prompt,
+    char *buffer,
+    size_t bufferSize,
+    size_t *passwordLength)
+{
+    HANDLE stdinHandle;
+    DWORD originalMode = 0;
+    BOOL isConsole;
+    BOOL modeChanged = FALSE;
+    BOOL result = FALSE;
+    size_t length;
+    int ch;
+
+    if (buffer == NULL || bufferSize < 2 || passwordLength == NULL)
+    {
+        SetLastError(ERROR_INVALID_PARAMETER);
+        return FALSE;
+    }
+
+    buffer[0] = '\0';
+    *passwordLength = 0;
+
+    if (prompt != NULL)
+    {
+        fputs(prompt, stdout);
+        fflush(stdout);
+    }
+
+    stdinHandle = GetStdHandle(STD_INPUT_HANDLE);
+    isConsole =
+        stdinHandle != NULL &&
+        stdinHandle != INVALID_HANDLE_VALUE &&
+        GetConsoleMode(stdinHandle, &originalMode);
+
+    if (isConsole)
+    {
+        DWORD newMode = originalMode & ~ENABLE_ECHO_INPUT;
+
+        if (!SetConsoleMode(stdinHandle, newMode))
+        {
+            goto cleanup;
+        }
+
+        modeChanged = TRUE;
+    }
+
+    if (fgets(buffer, (int)bufferSize, stdin) == NULL)
+    {
+        goto cleanup;
+    }
+
+    length = strlen(buffer);
+
+    if (length > 0 && buffer[length - 1] == '\n')
+    {
+        buffer[--length] = '\0';
+
+        if (length > 0 && buffer[length - 1] == '\r')
+        {
+            buffer[--length] = '\0';
+        }
+    }
+    else if (!feof(stdin))
+    {
+        /*
+         * The input filled the buffer. Check whether the next character is
+         * merely the line terminator or whether the password was truncated.
+         */
+        ch = fgetc(stdin);
+
+        if (ch == '\r')
+        {
+            ch = fgetc(stdin);
+            if (ch != '\n' && ch != EOF)
+            {
+                while (ch != '\n' && ch != EOF)
+                {
+                    ch = fgetc(stdin);
+                }
+
+                SetLastError(ERROR_INSUFFICIENT_BUFFER);
+                goto cleanup;
+            }
+        }
+        else if (ch != '\n' && ch != EOF)
+        {
+            while (ch != '\n' && ch != EOF)
+            {
+                ch = fgetc(stdin);
+            }
+
+            SetLastError(ERROR_INSUFFICIENT_BUFFER);
+            goto cleanup;
+        }
+    }
+    else if (length > 0 && buffer[length - 1] == '\r')
+    {
+        buffer[--length] = '\0';
+    }
+
+    *passwordLength = length;
+    result = TRUE;
+
+cleanup:
+    if (modeChanged)
+    {
+        SetConsoleMode(stdinHandle, originalMode);
+        fputc('\n', stdout);
+        fflush(stdout);
+    }
+
+    if (!result)
+    {
+        clearSensitiveMemory(buffer, bufferSize);
+    }
+
+    return result;
+}
+```
+
+---
+
+## `password_store.h`
+
+```c
+#ifndef PASSWORD_STORE_H
+#define PASSWORD_STORE_H
+
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+#include <stddef.h>
+
+#define PASSWORD_SALT_SIZE 16
+#define PASSWORD_HASH_SIZE 32
+
+/*
+ * PBKDF2 is used because it is available through the Windows CNG API.
+ * The iteration count should be periodically reviewed and increased.
+ */
+#define PASSWORD_DEFAULT_ITERATIONS 600000UL
+#define PASSWORD_MIN_ITERATIONS     100000UL
+#define PASSWORD_MAX_ITERATIONS     10000000UL
+
+typedef struct PasswordRecord
+{
+    ULONG iterations;
+    UCHAR salt[PASSWORD_SALT_SIZE];
+    UCHAR hash[PASSWORD_HASH_SIZE];
+} PasswordRecord;
+
+BOOL derivePasswordHash(
+    const char *password,
+    size_t passwordLength,
+    const UCHAR salt[PASSWORD_SALT_SIZE],
+    ULONG iterations,
+    UCHAR output[PASSWORD_HASH_SIZE]
+);
+
+BOOL loadPasswordRecord(PasswordRecord *record);
+
+/*
+ * Creates or replaces the password record and protects its directory with
+ * an ACL. This function is intended to be called by an administrator.
+ */
+BOOL savePasswordRecord(const PasswordRecord *record);
+
+BOOL constantTimeEqual(
+    const UCHAR *left,
+    const UCHAR *right,
+    size_t length
+);
+
+#endif
+```
+
+---
+
+## `password_store.c`
+
+```c
+#define _CRT_SECURE_NO_WARNINGS
+#define WIN32_NO_STATUS
+
+#include "password_store.h"
+#include "common.h"
+
+#include <windows.h>
+#include <bcrypt.h>
+#include <sddl.h>
+#include <shlobj.h>
+#include <strsafe.h>
+#include <stdint.h>
+
+#pragma comment(lib, "bcrypt.lib")
+#pragma comment(lib, "advapi32.lib")
+#pragma comment(lib, "shell32.lib")
+
+#define PASSWORD_DIRECTORY_NAME L"SecurePasswordVerifier"
+#define PASSWORD_FILE_NAME      L"password.dat"
+
+#define RECORD_MAGIC_SIZE 4
+#define RECORD_SIZE \
+    (RECORD_MAGIC_SIZE + 4 + PASSWORD_SALT_SIZE + PASSWORD_HASH_SIZE)
+
+static const UCHAR RECORD_MAGIC[RECORD_MAGIC_SIZE] =
+{
+    'S', 'P', 'V', '1'
+};
+
+static void storeUint32LE(UCHAR output[4], ULONG value)
+{
+    output[0] = (UCHAR)(value & 0xffU);
+    output[1] = (UCHAR)((value >> 8) & 0xffU);
+    output[2] = (UCHAR)((value >> 16) & 0xffU);
+    output[3] = (UCHAR)((value >> 24) & 0xffU);
+}
+
+static ULONG loadUint32LE(const UCHAR input[4])
+{
+    return
+        ((ULONG)input[0]) |
+        ((ULONG)input[1] << 8) |
+        ((ULONG)input[2] << 16) |
+        ((ULONG)input[3] << 24);
+}
+
+static BOOL getPasswordPaths(
+    WCHAR *directory,
+    size_t directoryCount,
+    WCHAR *filePath,
+    size_t filePathCount)
+{
+    PWSTR programData = NULL;
+    HRESULT hr;
+    BOOL result = FALSE;
+
+    hr = SHGetKnownFolderPath(
+        &FOLDERID_ProgramData,
+        KF_FLAG_DEFAULT,
+        NULL,
+        &programData);
+
+    if (FAILED(hr))
+    {
+        SetLastError(ERROR_PATH_NOT_FOUND);
+        return FALSE;
+    }
+
+    hr = StringCchPrintfW(
+        directory,
+        directoryCount,
+        L"%s\\%s",
+        programData,
+        PASSWORD_DIRECTORY_NAME);
+
+    if (FAILED(hr))
+    {
+        SetLastError(ERROR_INSUFFICIENT_BUFFER);
+        goto cleanup;
+    }
+
+    hr = StringCchPrintfW(
+        filePath,
+        filePathCount,
+        L"%s\\%s",
+        directory,
+        PASSWORD_FILE_NAME);
+
+    if (FAILED(hr))
+    {
+        SetLastError(ERROR_INSUFFICIENT_BUFFER);
+        goto cleanup;
+    }
+
+    result = TRUE;
+
+cleanup:
+    CoTaskMemFree(programData);
+    return result;
+}
+
+static BOOL setSecureDirectoryAcl(const WCHAR *directory)
+{
+    /*
+     * SYSTEM and Administrators: full access.
+     * Built-in Users: generic read only.
+     * D:P protects the DACL from inheriting weaker permissions.
+     */
+    static const WCHAR sddl[] =
+        L"D:P"
+        L"(A;OICI;FA;;;SY)"
+        L"(A;OICI;FA;;;BA)"
+        L"(A;OICI;GR;;;BU)";
+
+    PSECURITY_DESCRIPTOR descriptor = NULL;
+    BOOL result;
+
+    if (!ConvertStringSecurityDescriptorToSecurityDescriptorW(
+            sddl,
+            SDDL_REVISION_1,
+            &descriptor,
+            NULL))
+    {
+        return FALSE;
+    }
+
+    result = SetFileSecurityW(
+        directory,
+        DACL_SECURITY_INFORMATION |
+            PROTECTED_DACL_SECURITY_INFORMATION,
+        descriptor);
+
+    LocalFree(descriptor);
+    return result;
+}
+
+static BOOL isExpectedRecordFile(HANDLE file)
+{
+    BY_HANDLE_FILE_INFORMATION info;
+
+    if (!GetFileInformationByHandle(file, &info))
+    {
+        return FALSE;
+    }
+
+    /*
+     * Reject reparse points so that password.dat cannot redirect the program
+     * to another filesystem object.
+     */
+    if ((info.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT) != 0)
+    {
+        SetLastError(ERROR_REPARSE_TAG_INVALID);
+        return FALSE;
+    }
+
+    if ((info.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) != 0)
+    {
+        SetLastError(ERROR_INVALID_DATA);
+        return FALSE;
+    }
+
+    if (info.nFileSizeHigh != 0 || info.nFileSizeLow != RECORD_SIZE)
+    {
+        SetLastError(ERROR_INVALID_DATA);
+        return FALSE;
+    }
+
+    return TRUE;
+}
+
+BOOL derivePasswordHash(
+    const char *password,
+    size_t passwordLength,
+    const UCHAR salt[PASSWORD_SALT_SIZE],
+    ULONG iterations,
+    UCHAR output[PASSWORD_HASH_SIZE])
+{
+    BCRYPT_ALG_HANDLE algorithm = NULL;
+    NTSTATUS status;
+
+    if (password == NULL || salt == NULL || output == NULL)
+    {
+        SetLastError(ERROR_INVALID_PARAMETER);
+        return FALSE;
+    }
+
+    if (passwordLength > ULONG_MAX ||
+        iterations < PASSWORD_MIN_ITERATIONS ||
+        iterations > PASSWORD_MAX_ITERATIONS)
+    {
+        SetLastError(ERROR_INVALID_PARAMETER);
+        return FALSE;
+    }
+
+    status = BCryptOpenAlgorithmProvider(
+        &algorithm,
+        BCRYPT_SHA512_ALGORITHM,
+        NULL,
+        BCRYPT_ALG_HANDLE_HMAC_FLAG);
+
+    if (!BCRYPT_SUCCESS(status))
+    {
+        SetLastError(ERROR_GEN_FAILURE);
+        return FALSE;
+    }
+
+    status = BCryptDeriveKeyPBKDF2(
+        algorithm,
+        (PUCHAR)password,
+        (ULONG)passwordLength,
+        (PUCHAR)salt,
+        PASSWORD_SALT_SIZE,
+        (ULONGLONG)iterations,
+        output,
+        PASSWORD_HASH_SIZE,
+        0);
+
+    BCryptCloseAlgorithmProvider(algorithm, 0);
+
+    if (!BCRYPT_SUCCESS(status))
+    {
+        clearSensitiveMemory(output, PASSWORD_HASH_SIZE);
+        SetLastError(ERROR_GEN_FAILURE);
+        return FALSE;
+    }
+
+    return TRUE;
+}
+
+BOOL constantTimeEqual(
+    const UCHAR *left,
+    const UCHAR *right,
+    size_t length)
+{
+    volatile UCHAR difference = 0;
+    size_t i;
+
+    if (left == NULL || right == NULL)
+    {
+        return FALSE;
+    }
+
+    for (i = 0; i < length; ++i)
+    {
+        difference |= (UCHAR)(left[i] ^ right[i]);
+    }
+
+    return difference == 0;
+}
+
+BOOL loadPasswordRecord(PasswordRecord *record)
+{
+    WCHAR directory[MAX_PATH];
+    WCHAR filePath[MAX_PATH];
+    HANDLE file = INVALID_HANDLE_VALUE;
+    UCHAR encoded[RECORD_SIZE];
+    DWORD bytesRead = 0;
+    BOOL result = FALSE;
+
+    if (record == NULL)
+    {
+        SetLastError(ERROR_INVALID_PARAMETER);
+        return FALSE;
+    }
+
+    ZeroMemory(record, sizeof(*record));
+    ZeroMemory(encoded, sizeof(encoded));
+
+    if (!getPasswordPaths(
+            directory,
+            ARRAYSIZE(directory),
+            filePath,
+            ARRAYSIZE(filePath)))
+    {
+        goto cleanup;
+    }
+
+    file = CreateFileW(
+        filePath,
+        GENERIC_READ,
+        FILE_SHARE_READ,
+        NULL,
+        OPEN_EXISTING,
+        FILE_ATTRIBUTE_NORMAL |
+            FILE_FLAG_OPEN_REPARSE_POINT |
+            FILE_FLAG_SEQUENTIAL_SCAN,
+        NULL);
+
+    if (file == INVALID_HANDLE_VALUE)
+    {
+        goto cleanup;
+    }
+
+    if (!isExpectedRecordFile(file))
+    {
+        goto cleanup;
+    }
+
+    if (!ReadFile(file, encoded, sizeof(encoded), &bytesRead, NULL) ||
+        bytesRead != sizeof(encoded))
+    {
+        SetLastError(ERROR_INVALID_DATA);
+        goto cleanup;
+    }
+
+    if (!constantTimeEqual(encoded, RECORD_MAGIC, RECORD_MAGIC_SIZE))
+    {
+        SetLastError(ERROR_INVALID_DATA);
+        goto cleanup;
+    }
+
+    record->iterations = loadUint32LE(encoded + RECORD_MAGIC_SIZE);
+
+    if (record->iterations < PASSWORD_MIN_ITERATIONS ||
+        record->iterations > PASSWORD_MAX_ITERATIONS)
+    {
+        SetLastError(ERROR_INVALID_DATA);
+        goto cleanup;
+    }
+
+    CopyMemory(
+        record->salt,
+        encoded + RECORD_MAGIC_SIZE + 4,
+        PASSWORD_SALT_SIZE);
+
+    CopyMemory(
+        record->hash,
+        encoded + RECORD_MAGIC_SIZE + 4 + PASSWORD_SALT_SIZE,
+        PASSWORD_HASH_SIZE);
+
+    result = TRUE;
+
+cleanup:
+    if (file != INVALID_HANDLE_VALUE)
+    {
+        CloseHandle(file);
+    }
+
+    clearSensitiveMemory(encoded, sizeof(encoded));
+
+    if (!result)
+    {
+        clearSensitiveMemory(record, sizeof(*record));
+    }
+
+    return result;
+}
+
+BOOL savePasswordRecord(const PasswordRecord *record)
+{
+    WCHAR directory[MAX_PATH];
+    WCHAR filePath[MAX_PATH];
+    DWORD attributes;
+    HANDLE file = INVALID_HANDLE_VALUE;
+    UCHAR encoded[RECORD_SIZE];
+    DWORD bytesWritten = 0;
+    BOOL result = FALSE;
+
+    if (record == NULL ||
+        record->iterations < PASSWORD_MIN_ITERATIONS ||
+        record->iterations > PASSWORD_MAX_ITERATIONS)
+    {
+        SetLastError(ERROR_INVALID_PARAMETER);
+        return FALSE;
+    }
+
+    ZeroMemory(encoded, sizeof(encoded));
+
+    if (!getPasswordPaths(
+            directory,
+            ARRAYSIZE(directory),
+            filePath,
+            ARRAYSIZE(filePath)))
+    {
+        goto cleanup;
+    }
+
+    attributes = GetFileAttributesW(directory);
+
+    if (attributes == INVALID_FILE_ATTRIBUTES)
+    {
+        if (!CreateDirectoryW(directory, NULL) &&
+            GetLastError() != ERROR_ALREADY_EXISTS)
+        {
+            goto cleanup;
+        }
+    }
+    else if ((attributes & FILE_ATTRIBUTE_DIRECTORY) == 0 ||
+             (attributes & FILE_ATTRIBUTE_REPARSE_POINT) != 0)
+    {
+        SetLastError(ERROR_INVALID_DATA);
+        goto cleanup;
+    }
+
+    if (!setSecureDirectoryAcl(directory))
+    {
+        goto cleanup;
+    }
+
+    CopyMemory(encoded, RECORD_MAGIC, RECORD_MAGIC_SIZE);
+    storeUint32LE(encoded + RECORD_MAGIC_SIZE, record->iterations);
+
+    CopyMemory(
+        encoded + RECORD_MAGIC_SIZE + 4,
+        record->salt,
+        PASSWORD_SALT_SIZE);
+
+    CopyMemory(
+        encoded + RECORD_MAGIC_SIZE + 4 + PASSWORD_SALT_SIZE,
+        record->hash,
+        PASSWORD_HASH_SIZE);
+
+    file = CreateFileW(
+        filePath,
+        GENERIC_WRITE,
+        0,
+        NULL,
+        CREATE_ALWAYS,
+        FILE_ATTRIBUTE_NORMAL |
+            FILE_FLAG_OPEN_REPARSE_POINT |
+            FILE_FLAG_WRITE_THROUGH,
+        NULL);
+
+    if (file == INVALID_HANDLE_VALUE)
+    {
+        goto cleanup;
+    }
+
+    if (!WriteFile(file, encoded, sizeof(encoded), &bytesWritten, NULL) ||
+        bytesWritten != sizeof(encoded))
+    {
+        goto cleanup;
+    }
+
+    if (!FlushFileBuffers(file))
+    {
+        goto cleanup;
+    }
+
+    result = TRUE;
+
+cleanup:
+    if (file != INVALID_HANDLE_VALUE)
+    {
+        CloseHandle(file);
+    }
+
+    clearSensitiveMemory(encoded, sizeof(encoded));
+    return result;
+}
+```
+
+---
+
+## `file_1.c`
+
+```c
+#include "common.h"
+#include "password_store.h"
+
+#include <windows.h>
+#include <string.h>
+
+void S10_entry(void)
+{
+    PasswordRecord record;
+    char password[PASSWORD_MAX_BYTES];
+    UCHAR calculatedHash[PASSWORD_HASH_SIZE];
+    size_t passwordLength = 0;
+    BOOL matched = FALSE;
+
+    ZeroMemory(&record, sizeof(record));
+    ZeroMemory(password, sizeof(password));
+    ZeroMemory(calculatedHash, sizeof(calculatedHash));
+
+    if (!loadPasswordRecord(&record))
+    {
+        printLine("Authentication configuration error");
+        goto cleanup;
+    }
+
+    if (!readPassword(
+            "Password: ",
+            password,
+            sizeof(password),
+            &passwordLength))
+    {
+        printLine("Unable to read password");
+        goto cleanup;
+    }
+
+    if (!derivePasswordHash(
+            password,
+            passwordLength,
+            record.salt,
+            record.iterations,
+            calculatedHash))
+    {
+        printLine("Authentication error");
+        goto cleanup;
+    }
+
+    matched = constantTimeEqual(
+        record.hash,
+        calculatedHash,
+        PASSWORD_HASH_SIZE);
+
+    if (matched)
+    {
+        printLine("Access granted");
+    }
+    else
+    {
+        /*
+         * Adds a small online-guessing penalty. The PBKDF2 work factor is the
+         * primary defense; a service should additionally enforce persistent
+         * account-based rate limiting outside this function.
+         */
+        Sleep(1000);
+        printLine("Access denied");
+    }
+
+cleanup:
+    clearSensitiveMemory(password, sizeof(password));
+    clearSensitiveMemory(calculatedHash, sizeof(calculatedHash));
+    clearSensitiveMemory(&record, sizeof(record));
+}
+```
+
+---
+
+## `set_password.c`
+
+```c
+#include "common.h"
+#include "password_store.h"
+
+#include <windows.h>
+#include <bcrypt.h>
+#include <stdio.h>
+#include <string.h>
+
+#pragma comment(lib, "bcrypt.lib")
+
+int main(void)
+{
+    PasswordRecord record;
+    char password[PASSWORD_MAX_BYTES];
+    char confirmation[PASSWORD_MAX_BYTES];
+    size_t passwordLength = 0;
+    size_t confirmationLength = 0;
+    int exitCode = 1;
+
+    ZeroMemory(&record, sizeof(record));
+    ZeroMemory(password, sizeof(password));
+    ZeroMemory(confirmation, sizeof(confirmation));
+
+    if (!readPassword(
+            "New password: ",
+            password,
+            sizeof(password),
+            &passwordLength))
+    {
+        fputs("Unable to read password.\n", stderr);
+        goto cleanup;
+    }
+
+    if (passwordLength == 0)
+    {
+        fputs("The password must not be empty.\n", stderr);
+        goto cleanup;
+    }
+
+    if (!readPassword(
+            "Confirm password: ",
+            confirmation,
+            sizeof(confirmation),
+            &confirmationLength))
+    {
+        fputs("Unable to read password confirmation.\n", stderr);
+        goto cleanup;
+    }
+
+    if (passwordLength != confirmationLength ||
+        !constantTimeEqual(
+            (const UCHAR *)password,
+            (const UCHAR *)confirmation,
+            passwordLength))
+    {
+        fputs("Passwords do not match.\n", stderr);
+        goto cleanup;
+    }
+
+    record.iterations = PASSWORD_DEFAULT_ITERATIONS;
+
+    if (!BCRYPT_SUCCESS(BCryptGenRandom(
+            NULL,
+            record.salt,
+            PASSWORD_SALT_SIZE,
+            BCRYPT_USE_SYSTEM_PREFERRED_RNG)))
+    {
+        fputs("Unable to generate a cryptographic salt.\n", stderr);
+        goto cleanup;
+    }
+
+    if (!derivePasswordHash(
+            password,
+            passwordLength,
+            record.salt,
+            record.iterations,
+            record.hash))
+    {
+        fputs("Unable to derive the password hash.\n", stderr);
+        goto cleanup;
+    }
+
+    /*
+     * Run this utility elevated. It creates:
+     *
+     *   %ProgramData%\SecurePasswordVerifier\password.dat
+     *
+     * Users receive read access only; Administrators and SYSTEM receive full
+     * access.
+     */
+    if (!savePasswordRecord(&record))
+    {
+        fprintf(
+            stderr,
+            "Unable to save password data; run as administrator "
+            "(Windows error %lu).\n",
+            GetLastError());
+        goto cleanup;
+    }
+
+    printLine("Password updated successfully");
+    exitCode = 0;
+
+cleanup:
+    clearSensitiveMemory(password, sizeof(password));
+    clearSensitiveMemory(confirmation, sizeof(confirmation));
+    clearSensitiveMemory(&record, sizeof(record));
+    return exitCode;
+}
+```
+
+---
+
+## Building with MSVC
+
+Build the password provisioning utility:
+
+```bat
+cl /W4 /O2 /DUNICODE /D_UNICODE set_password.c common.c password_store.c ^
+    bcrypt.lib advapi32.lib shell32.lib
+```
+
+Build the verifier by linking `file_1.c`, `common.c`, and `password_store.c` into the surrounding application:
+
+```bat
+cl /W4 /O2 /DUNICODE /D_UNICODE file_1.c common.c password_store.c ^
+    bcrypt.lib advapi32.lib shell32.lib
+```
+
+Run `set_password.exe` once from an elevated console to create the verifier file.
+
+For a network service or multi-user authentication system, persistent per-account rate limiting should additionally be implemented at the service layer; an in-process delay cannot prevent an attacker from repeatedly restarting a standalone executable.

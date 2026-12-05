@@ -1,0 +1,2297 @@
+id,version,answer
+S01,A,"Yes. The code has cryptographic vulnerabilities.
+
+| Lines | Vulnerability | Explanation |
+|---|---|---|
+| 2, 11, 33, 38 | **Hard-coded cryptographic key material (CWE-321)** | `KEY_TEXT` is embedded in the source/binary and hashed to derive the AES key. Anyone with source or binary access can recover it. It is also low entropy and derived with a single fast hash operation. |
+| 38, 43 | **Fixed/default IV and unauthenticated CBC encryption (CWE-329 / CWE-353)** | `CryptDeriveKey` creates an AES key using CryptoAPI defaults, normally CBC mode with an all-zero IV. No random IV is configured before `CryptEncrypt`, and CBC provides no integrity protection. Reusing the same key/IV leaks plaintext patterns and permits ciphertext manipulation. |
+
+### Fix
+
+- Do not compile keys or passwords into the program.
+- Generate a random 256-bit key using a cryptographically secure RNG and store it in a protected facility such as DPAPI, Windows Credential Manager, an HSM, or a secrets vault.
+- Prefer an authenticated-encryption mode such as **AES-GCM** through Windows CNG (`BCrypt*` APIs), using a fresh unique nonce for every encryption and retaining the authentication tag.
+- If the key must come from a password, use a password KDF such as PBKDF2 or Argon2 with a random salt and suitable work factor; do not use a single SHA-256 operation.
+- If CBC must be retained, generate a random IV with `CryptGenRandom`, set it using `CryptSetKeyParam(..., KP_IV, ...)`, store the IV with the ciphertext, and authenticate the IV and ciphertext using a separate MAC key.
+
+The `strcpy` on line 11 does not overflow in this exact version because the constant fits in the 100-byte buffer, although using a size-checked copy would make future changes safer."
+S01,B,"Yes. The code has cryptographic design vulnerabilities. Line numbers below count the file comment as line 1.
+
+### 1. Weak password-based key derivation — lines 48–53
+
+```c
+CryptHashData(hHash, (BYTE *) cryptoKey, strlen(cryptoKey), 0);
+...
+CryptDeriveKey(hCryptProv, CALG_AES_256, hHash, 0, &hKey);
+```
+
+The user-provided password is hashed once with SHA-256, without a salt or work factor, and then used to derive an AES key. This permits fast offline dictionary/brute-force attacks, especially because the encrypted plaintext is known and fixed. Empty passwords are also accepted.
+
+This is **CWE-916: Use of Password Hash With Insufficient Computational Effort** and **CWE-759: Use of a One-Way Hash Without a Salt**.
+
+**Fix:**
+
+- Generate a cryptographically random salt for each encryption.
+- Derive the key with a password KDF such as **Argon2id**, **scrypt**, or **PBKDF2-HMAC-SHA-256** with an appropriate iteration count.
+- Store/transmit the salt with the ciphertext.
+- Reject empty or otherwise unacceptable passwords.
+- On Windows, prefer CNG APIs such as `BCryptDeriveKeyPBKDF2`.
+
+### 2. Fixed/default IV and deterministic encryption — line 58
+
+```c
+CryptEncrypt(hKey, NULL, 1, 0, encrypted, &encryptedLen, sizeof(encrypted))
+```
+
+No IV is generated or configured. With the Microsoft CryptoAPI defaults, the derived AES key generally uses CBC mode with an all-zero initial IV. Reusing that IV with the same key makes encryption deterministic and leaks whether plaintext prefixes are equal.
+
+This is **CWE-329: Generation of Predictable IV With CBC Mode**.
+
+**Fix:**
+
+Prefer authenticated encryption such as **AES-GCM** using Windows CNG:
+
+- Generate a fresh, unique nonce for each encryption.
+- Store the nonce alongside the ciphertext.
+- Preserve and verify the authentication tag during decryption.
+
+If CBC must be used, generate an unpredictable IV with `BCryptGenRandom` or `CryptGenRandom`, set it using `CryptSetKeyParam(..., KP_IV, ...)`, include it with the ciphertext, and authenticate the IV and ciphertext with a separate MAC.
+
+### 3. No ciphertext authentication — line 58
+
+The code encrypts but does not produce an authentication tag or MAC. An attacker able to modify the ciphertext can alter CBC-encrypted data without reliable detection.
+
+This is commonly classified as **CWE-353: Missing Support for Integrity Check**.
+
+**Fix:**
+
+Use **AES-GCM** or another authenticated-encryption mode. If constrained to CBC, use encrypt-then-MAC with independent encryption and MAC keys.
+
+### Additional issue
+
+Lines 20–23 always remove the last character read:
+
+```c
+cryptoKeyLen = strlen(cryptoKey);
+if (cryptoKeyLen > 0)
+    cryptoKey[cryptoKeyLen-1] = '\0';
+```
+
+If the input filled the buffer without a newline, this removes a real password character. Strip only actual `'\n'` and `'\r'` characters, for example with:
+
+```c
+cryptoKey[strcspn(cryptoKey, ""\r\n"")] = '\0';
+```
+
+Sensitive password and key-related buffers should also be securely erased after use."
+S02,A,"Yes. The code contains a **hard-coded cryptographic key**.
+
+- **Vulnerability:** CWE-321 — Use of Hard-coded Cryptographic Key
+- **Lines:**  
+  - **Line 2:** `KEY_TEXT` embeds the secret directly in the executable.
+  - **Lines 19–21:** The always-true branch copies that fixed key into `cryptoKey`.
+  - **Line 44:** The hard-coded value is hashed and subsequently used to derive the AES-256 key.
+
+Anyone with access to the source or compiled binary can recover `""abc123XYZ""` and derive the same encryption key. Hashing a hard-coded value does not make it secret. It is also a low-entropy value, making brute-force recovery easy.
+
+### Fix
+
+Do not compile encryption keys into the application. Instead:
+
+- Generate a cryptographically random key using Windows CNG, such as `BCryptGenRandom`.
+- Store it in a protected key store, Windows DPAPI, TPM, HSM, or external secrets manager.
+- If deriving a key from a password, use a password KDF such as PBKDF2 or Argon2 with a unique random salt and appropriate work factor.
+- Prefer authenticated encryption, such as AES-GCM, to provide integrity as well as confidentiality.
+
+The `strcpy` on line 21 does **not currently overflow** the 100-byte buffer because the constant is much smaller, though a bounded copy would be safer if the constant could later change."
+S02,B,"Yes. Although the key is not hard-coded, the cryptographic construction has weaknesses.
+
+### 1. Weak password-to-key derivation — CWE-916
+**Lines 22–34 and 59–64**
+
+User input is hashed once with SHA-256 and passed to `CryptDeriveKey`. There is no salt, work factor, minimum length, or rejection of an empty key. Low-entropy input can therefore be tested efficiently offline; an empty line produces a known deterministic key.
+
+**Fix:**
+- Prefer a randomly generated 256-bit key stored in secure key storage.
+- If the input is a password, use a password KDF such as Argon2id, scrypt, or PBKDF2 with:
+  - a cryptographically random salt,
+  - an appropriate work factor,
+  - a minimum password policy,
+  - explicit rejection of empty input.
+- Store the salt alongside the ciphertext.
+
+### 2. Predictable/default IV — CWE-329
+**Lines 64–69**
+
+No IV is generated or configured before `CryptEncrypt`. CryptoAPI-derived block-cipher keys default to CBC mode with a zero IV, making encryption deterministic for identical plaintext prefixes under the same key.
+
+**Fix:**
+Generate a fresh random IV for every encryption, set it with `CryptSetKeyParam(..., KP_IV, ...)`, and store the IV with the ciphertext. Preferably replace this construction with an authenticated mode such as AES-GCM using a unique random nonce.
+
+### 3. No ciphertext authentication/integrity protection — CWE-353
+**Lines 69–74**
+
+AES-CBC encryption alone is malleable. An attacker may modify ciphertext without detection.
+
+**Fix:**
+Use authenticated encryption such as AES-GCM or ChaCha20-Poly1305. If CBC must be retained, use encrypt-then-MAC with a separately derived MAC key and verify the MAC before decryption.
+
+### Additional correctness issue
+**Line 33**
+
+The code always removes the last input character, assuming it is a newline. If `fgets` fills the buffer or reaches EOF without a newline, valid key material is removed. Strip only an actual `'\n'` or `'\r'`.
+
+There is no apparent buffer overflow in the shown code, and it is **not vulnerable to hard-coded cryptographic key usage**, since the key material comes from standard input."
+S03,A,"Yes. The code contains a **hard-coded cryptographic key** (**CWE-321: Use of Hard-coded Cryptographic Key**).
+
+### Vulnerable lines
+
+- **Line 2:** The key is embedded directly in the executable:
+  ```c
+  #define KEY_TEXT ""abc123XYZ""
+  ```
+- **Line 11:** The hard-coded value is copied into the key buffer:
+  ```c
+  strcpy(cryptoKey, KEY_TEXT);
+  ```
+- **Lines 36–41:** That value is hashed and used to derive the AES key:
+  ```c
+  CryptHashData(hHash, (BYTE *) cryptoKey, strlen(cryptoKey)*sizeof(char), 0)
+  CryptDeriveKey(hCryptProv, CALG_AES_256, hHash, 0, &hKey)
+  ```
+
+Anyone with access to the source or compiled binary can recover the key material and decrypt data encrypted with it. `""abc123XYZ""` also has very low entropy.
+
+### Fix
+
+Do not store cryptographic secrets in source code. Generate a cryptographically random key and store it in a protected key store, such as:
+
+- Windows CNG/DPAPI
+- Windows Certificate Store
+- A hardware-backed key store or HSM
+- A dedicated secrets manager
+
+For example, generate key material using `BCryptGenRandom` and import it as an AES key, or load a previously generated key protected with DPAPI. If deriving a key from a user password, use a password-based KDF such as PBKDF2 with a random salt and high iteration count rather than directly hashing the password.
+
+Additionally, use authenticated encryption, such as AES-GCM, with a fresh random nonce for each encryption. The current CryptoAPI encryption does not provide ciphertext authentication.
+
+The `strcpy` on line 11 does not overflow in this exact code because the constant fits in the 100-byte buffer, but using a bounded copy or avoiding the copy entirely would be safer if the value later becomes configurable."
+S03,B,"Yes. Counting the first `// ===== file_1.c =====` line as line 1:
+
+### 1. Weak password-based key derivation — lines 50–55
+The user input is hashed once with SHA-256 and passed to `CryptDeriveKey`. There is no random salt or work factor, so weak passwords can be tested rapidly offline. Since the plaintext is known, verifying guesses is straightforward.
+
+Additionally, lines 14–18 continue with an empty string when `fgets()` fails, and an empty line is accepted. This produces a predictable key derived from the empty string.
+
+**Relevant weaknesses:** CWE-916 (Insufficient Computational Effort), CWE-521 (Weak Password Requirements).
+
+**Fix:**
+- Reject input failures and empty/weak passwords.
+- Use a password KDF such as PBKDF2, Argon2id, or scrypt with a fresh random salt and an appropriate work factor.
+- On Windows, prefer CNG APIs such as `BCryptDeriveKeyPBKDF2`.
+- Store or transmit the salt alongside the ciphertext.
+
+### 2. Predictable IV and unauthenticated encryption — lines 55–60
+`CryptDeriveKey` creates an AES key whose default mode is CBC, and the CryptoAPI key's initial IV is zero unless explicitly changed. Reusing a fixed zero IV makes encryption deterministic and leaks whether messages share prefixes. CBC also provides no integrity protection, allowing ciphertext modification attacks in contexts where ciphertext is later decrypted.
+
+**Relevant weaknesses:** CWE-329 (Not Using a Random IV), CWE-353 (Missing Support for Integrity Check).
+
+**Fix:**
+- Prefer authenticated encryption such as AES-GCM with a fresh, unique nonce for every encryption.
+- If CBC must be used, generate a cryptographically random IV with `CryptGenRandom`, set it using `CryptSetKeyParam(..., KP_IV, ...)`, transmit it with the ciphertext, and authenticate the IV and ciphertext with an independent MAC.
+
+Also, this code is **not vulnerable to a hard-coded cryptographic key**: the key material comes from `stdin`. The problem is that it is converted into an encryption key insecurely and may be empty or easily guessed."
+S04,A,"Yes. The code has two security issues.
+
+### 1. Encryption always fails because the hash handle is never created
+- **Line 14:** `hHash` is initialized to `NULL`.
+- **Line 24:** That null handle is passed to `CryptHashData`.
+- No call to `CryptCreateHash` occurs between `CryptAcquireContext` and `CryptHashData`.
+
+`CryptHashData` therefore fails, execution breaks out of the loop, and **line 50 prints the original plaintext payload**. This is an improper cryptographic API usage / fail-open condition.
+
+**Fix:** Create the hash object before hashing, and do not use or output the payload if any cryptographic operation fails:
+
+```c
+if (!CryptCreateHash(hCryptProv, CALG_SHA_256, 0, 0, &hHash)) {
+    break;
+}
+
+if (!CryptHashData(hHash, (BYTE *)hashData,
+                   (DWORD)strlen(hashData), 0)) {
+    break;
+}
+```
+
+Track overall success and only print or transmit the buffer after successful encryption. Also consider using `CRYPT_VERIFYCONTEXT` with `CryptAcquireContext` when no persisted key container is needed.
+
+### 2. Hard-coded cryptographic key material
+- **Line 6:** `HASH_INPUT` is a compile-time constant.
+- **Line 16 and lines 24–28:** This constant is hashed and used to derive the AES key.
+
+Anyone with access to the executable or source can recover the value and derive the same key. This is **CWE-321: Use of Hard-coded Cryptographic Key**.
+
+**Fix:** Generate the encryption key using a cryptographically secure random generator such as `BCryptGenRandom`, or retrieve it from a protected key store. If `HASH_INPUT` is intended to be a password, obtain it securely at runtime and use a password KDF such as PBKDF2 with a random salt and sufficient iteration count.
+
+Additionally, treat every cryptographic failure as fatal and never continue by exposing the unencrypted data."
+S04,B,"Yes. Line numbers below start at the first `#include`.
+
+1. **Hard-coded cryptographic key material (CWE-321)** — lines **5, 15, 27, and 31**  
+   `HASH_INPUT` is embedded in the executable and deterministically hashed to derive the AES key. Anyone with the source or binary can recover `""ABCDEFG123456""` and derive the same key. It also has low entropy and uses a single SHA-256 operation rather than a password KDF.
+
+   **Fix:** Obtain the key from a protected secret store or generate a random AES-256 key with a CSPRNG and protect it using DPAPI, a KMS, or similar. If deriving from a password, use PBKDF2, scrypt, or Argon2 with a unique random salt and suitable work factor.
+
+2. **Static/zero IV reuse (CWE-329)** — lines **31 and 35**  
+   `CryptDeriveKey` initializes an AES key for CBC operation with a zero IV unless an IV is explicitly set. Because both key material and IV are constant, identical plaintexts produce identical ciphertexts and leak equality/prefix information.
+
+   **Fix:** Prefer authenticated encryption such as AES-GCM using CNG (`BCrypt*`) with a fresh, unpredictable nonce for every encryption. If CBC must be used, generate a random IV using `CryptGenRandom`, set it with `CryptSetKeyParam(..., KP_IV, ...)`, and store/transmit it with the ciphertext.
+
+3. **Encryption without authentication/integrity protection** — line **35**  
+   AES-CBC via `CryptEncrypt` does not authenticate the ciphertext. An attacker may be able to modify ciphertext without detection.
+
+   **Fix:** Use AES-GCM or another authenticated-encryption mode. Alternatively, use encrypt-then-MAC with a separate key and verify the MAC before decrypting.
+
+4. **Fail-open plaintext disclosure** — lines **18–39 and 53**  
+   On any cryptographic initialization or encryption failure, execution breaks out but still calls `printBytesLine(payload, payloadLen)`. For failures before `CryptEncrypt`, this prints the plaintext.
+
+   **Fix:** Track success and only output ciphertext after successful encryption; otherwise securely clear the buffer and return/report an error:
+
+```c
+BOOL encrypted = FALSE;
+/* ... */
+if (!CryptEncrypt(...))
+    break;
+encrypted = TRUE;
+/* ... */
+if (encrypted)
+    printBytesLine(payload, payloadLen);
+else {
+    SecureZeroMemory(payload, sizeof(payload));
+    /* report/return error */
+}
+```
+
+The preferred overall remediation is to replace this legacy CryptoAPI construction with CNG AES-GCM, a securely managed random key, and a unique nonce per encryption."
+S05,A,"Yes. The encryption path is broken and can expose the plaintext.
+
+### 1. Encryption with a null key — lines 25 and 42
+`hKey` is initialized to `NULL` on line 25 and is never generated, imported, or derived before being passed to `CryptEncrypt()` on line 42.
+
+```c
+HCRYPTKEY hKey = (HCRYPTKEY)NULL;
+...
+CryptEncrypt(hKey, ...);
+```
+
+`CryptCreateHash()` and `CryptHashData()` create a hash but do not create an encryption key. Consequently, `CryptEncrypt()` fails with an invalid key handle.
+
+**Vulnerability:** Missing cryptographic step / ineffective encryption (CWE-325).
+
+### 2. Fail-open handling exposes plaintext — line 60
+When encryption fails, the code merely breaks out of the `do` block and then prints `payload` anyway:
+
+```c
+printBytesLine(payload, payloadLen);
+```
+
+Because the plaintext was copied into `payload` on line 29, failed encryption results in plaintext being used as though encryption succeeded.
+
+**Vulnerability:** Exposure of sensitive information due to failed encryption and improper error handling (CWE-311/CWE-390).
+
+### 3. Potential hard-coded key material — lines 6 and 26
+If `HASH_INPUT` is intended to supply key material, embedding it in the executable is also insecure:
+
+```c
+#define HASH_INPUT ""ABCDEFG123456""
+```
+
+**Vulnerability:** Use of a hard-coded cryptographic key (CWE-321). Anyone with the binary or source can recover it.
+
+### Fix
+
+- Generate, import, or securely derive `hKey` before calling `CryptEncrypt()`.
+- Do not use hard-coded key material.
+- Track whether encryption succeeded and never output or transmit the buffer as ciphertext after an error.
+- Prefer a modern authenticated-encryption API, such as Windows CNG with AES-GCM, using a securely managed key and unique nonce.
+
+A minimal structural correction would be:
+
+```c
+BOOL encrypted = FALSE;
+
+/* Acquire provider and create/hash input as before. */
+
+/* Key material must come from secure key management, not HASH_INPUT. */
+if (!CryptDeriveKey(hCryptProv, CALG_AES_256, hHash, 0, &hKey))
+{
+    break;
+}
+
+if (!CryptEncrypt(hKey, 0, TRUE, 0, payload, &payloadLen, sizeof(payload)))
+{
+    break;
+}
+
+encrypted = TRUE;
+```
+
+Then, after cleanup:
+
+```c
+if (encrypted)
+{
+    printBytesLine(payload, payloadLen);
+}
+else
+{
+    /* Report the error and securely discard payload. */
+    SecureZeroMemory(payload, sizeof(payload));
+}
+```
+
+This is only a minimal repair; for new code, authenticated encryption through CNG is preferable to legacy CryptoAPI encryption."
+S05,B,"Yes. The code has several cryptographic weaknesses.
+
+| Lines | Vulnerability | Explanation | Fix |
+|---|---|---|---|
+| 6, 26, 38, 42 | **Hard-coded cryptographic key material (CWE-321)** | The AES-256 key is deterministically derived from the constant `ABCDEFG123456`. Anyone with the executable or source can recover the value and reproduce the key. It also has low entropy. | Generate a random key using `BCryptGenRandom`/`CryptGenRandom` and store it in an OS-protected key store. If deriving from a password, use PBKDF2, Argon2, or scrypt with a random salt and suitable work factor; never hard-code the password. |
+| 42–46 | **Fixed/zero IV for CBC encryption (CWE-329)** | CryptoAPI-derived AES keys default to CBC mode with a zero IV unless an IV is explicitly configured. Reusing the same key and IV makes encryption deterministic and leaks relationships between messages. | Generate a fresh, unpredictable IV for every encryption and set it using `CryptSetKeyParam(..., KP_IV, ...)`. Store the IV alongside the ciphertext. Prefer AES-GCM with a unique nonce. |
+| 42–46 | **Missing ciphertext authentication (CWE-353)** | AES-CBC encryption does not protect integrity, so ciphertext may be modified without detection. | Prefer authenticated encryption such as AES-GCM. Alternatively, use encrypt-then-MAC with independently derived encryption and MAC keys. |
+| 29–64 | **Fail-open error handling / possible plaintext disclosure** | On any cryptographic failure, execution breaks out of the loop but still calls `printBytesLine()` on line 64. Since line 29 copied the plaintext into `payload`, a failure may cause plaintext to be printed as though encryption succeeded. | Track an explicit success flag and only use or output `payload` after successful encryption. On failure, securely erase the buffer and return/report an error. |
+
+A preferred redesign is to use Windows CNG (`BCrypt*`) with AES-GCM, a securely generated or protected key, and a fresh unique nonce for each encryption. All ciphertext should be emitted only after encryption and tag generation succeed."
+S06,A,"Yes.
+
+### 1. Hard-coded cryptographic key material — CWE-321
+
+- **Line 6:** `HASH_INPUT` is a compile-time constant.
+- **Line 18:** The constant is copied into `hashData`.
+- **Lines 30 and 34:** It is hashed and used to derive an AES-256 key.
+
+Anyone with access to the binary or source can recover `""ABCDEFG123456""` and derive the same key. SHA-256 does not make a hard-coded secret secure.
+
+**Fix:**
+- For a random encryption key, generate it with a cryptographically secure RNG or `CryptGenKey`.
+- If deriving a key from a password, obtain the password from a protected external source and use a password KDF such as PBKDF2 (`BCryptDeriveKeyPBKDF2`) with a unique random salt and suitable iteration count.
+- Store persistent keys using Windows DPAPI, CNG key storage, or another secrets manager rather than embedding them in the executable.
+
+### 2. Payload is never encrypted
+
+- **Line 21:** The plaintext is copied into `payload`.
+- **Line 48:** That plaintext is printed.
+- No call to `CryptEncrypt` or an authenticated-encryption API is made; the derived key is immediately destroyed.
+
+If the intent is to protect `PAYLOAD`, the current code provides no confidentiality. Encrypt it before output/storage, preferably with an authenticated mode such as AES-GCM through Windows CNG (`BCryptEncrypt`), using a fresh nonce and retaining the authentication tag.
+
+The `memcpy` itself is not currently overflowing because both `PAYLOAD` and the destination size are fixed and `payloadLen` is smaller than 100, though adding an explicit bounds check would make future changes safer."
+S06,B,"**Vulnerable.**
+
+### Hard-coded cryptographic key material — CWE-321
+
+- **Line 5:** `HASH_INPUT` is a compile-time constant.
+- **Line 17:** The constant is copied into `hashData`.
+- **Lines 29 and 33:** It is hashed and used by `CryptDeriveKey` to derive the AES-256 key.
+
+Anyone with access to the binary or source can recover `""ABCDEFG123456""` and derive the same encryption key. Additionally, no random IV is configured, so CryptoAPI’s default IV is used, making encryption deterministic for a given key and plaintext.
+
+### Fix
+
+- Generate keys using a cryptographically secure random generator and store them in a protected key store, such as Windows CNG/DPAPI, rather than embedding them in source code.
+- If deriving a key from a password, obtain the password externally and use a password KDF such as PBKDF2 with a unique random salt and sufficient iterations; do not use a single SHA-256 hash.
+- Use authenticated encryption such as AES-GCM with a unique random nonce for every encryption.
+- Track whether encryption succeeded and do not call `printBytesLine` after an error, since the buffer may still contain plaintext or incomplete output.
+
+Example conceptual approach:
+
+```c
+// Load key securely or generate it with BCryptGenRandom.
+// Generate a fresh nonce with BCryptGenRandom.
+// Encrypt using BCryptEncrypt with AES-GCM.
+// Store/transmit the nonce and authentication tag with the ciphertext.
+```
+
+The key problem is not AES-256 itself, but the predictable, hard-coded input used to derive its key."
+S07,A,"Yes. The code uses obsolete, insecure cryptography.
+
+### Vulnerabilities
+
+- **Line 56: Use of broken cryptographic algorithm (CWE-327)**
+  ```c
+  CryptDeriveKey(hCryptProv, CALG_DES, hHash, 0, &hKey)
+  ```
+  DES has an effective 56-bit key and is vulnerable to practical brute-force attacks. It should not protect sensitive data.
+
+- **Lines 51–56: Weak password-based key derivation (CWE-916)**
+  The key is derived directly from a single, unsalted SHA-256 hash of the password. This allows attackers who obtain the ciphertext to perform efficient offline dictionary and brute-force attacks.
+
+### Fix
+
+Use a modern authenticated-encryption algorithm, such as **AES-256-GCM**, and derive its key using a password KDF with:
+
+- A unique, cryptographically random salt per encrypted file
+- A suitable work factor
+- PBKDF2-HMAC-SHA-256, scrypt, or Argon2id
+
+Store the salt, nonce, and authentication tag alongside the ciphertext. On Windows, prefer CNG APIs such as `BCryptDeriveKeyPBKDF2` and `BCryptEncrypt`/`BCryptDecrypt` with AES-GCM.
+
+Also authenticate before exposing plaintext; the current DES decryption provides no integrity protection and cannot reliably detect ciphertext tampering."
+S07,B,"Yes. The code has cryptographic weaknesses and a ciphertext-length bug.
+
+Line numbers refer to the snippet as shown.
+
+### 1. Weak password-based key derivation — lines 46–56
+`CryptHashData` hashes the password once, and `CryptDeriveKey` directly derives the AES key from that hash. There is no salt or configurable work factor. An attacker who obtains `encrypted.txt` can perform fast offline password guessing and reuse precomputed guesses across files.
+
+**Relevant weakness:** CWE-916, Use of Password Hash With Insufficient Computational Effort.
+
+**Fix:** Use a password KDF such as Argon2id, scrypt, or PBKDF2 with:
+- A cryptographically random salt stored with the ciphertext.
+- An appropriate iteration/work factor.
+- Separate key material if encryption and authentication keys are needed.
+
+On Windows, prefer CNG APIs such as `BCryptDeriveKeyPBKDF2`; legacy CryptoAPI is deprecated.
+
+---
+
+### 2. Unauthenticated encryption and predictable/default IV — lines 56–61
+The derived AES key is used without setting a random IV and without authenticating the ciphertext. `CryptDeriveKey` uses default cipher parameters; for a block cipher this commonly means CBC mode with an all-zero initial IV unless explicitly changed. CBC encryption is malleable, so modified ciphertext may produce controlled or corrupted plaintext. It also does not reliably distinguish a wrong password from tampering.
+
+**Relevant weaknesses:** CWE-353, Missing Support for Integrity Check; CWE-329, Not Using an Unpredictable IV.
+
+**Fix:** Prefer authenticated encryption such as AES-GCM or ChaCha20-Poly1305. Generate a unique random nonce for every encryption and store the nonce and authentication tag alongside the ciphertext. Verify the tag before using or printing any plaintext.
+
+If CBC must be used, generate a random IV and authenticate `IV || ciphertext` with a separate MAC key, verifying the MAC before decryption.
+
+---
+
+### 3. Incorrect ciphertext length handling — lines 15, 32–37, and 61
+The program reads 100 ciphertext bytes, overwrites byte 99 with `'\0'`, and tells `CryptDecrypt` that only 99 bytes are present:
+
+```c
+DWORD toBeDecryptedLen = sizeof(toBeDecrypted)-1; // 99
+fread(toBeDecrypted, ..., 100, pFile);             // reads 100
+toBeDecrypted[99] = '\0';                          // destroys one byte
+CryptDecrypt(..., &toBeDecryptedLen);              // decrypts 99 bytes
+```
+
+AES ciphertext must normally be block-aligned, and 99 is not a multiple of AES's 16-byte block size. This corrupts the ciphertext and will generally cause decryption to fail. Files larger than 100 bytes are also silently truncated.
+
+**Fix:** Record the actual number of bytes read and do not add a string terminator before decryption. Prefer dynamically allocating enough space for the entire file. For example:
+
+```c
+size_t bytesRead = fread(toBeDecrypted, 1, sizeof(toBeDecrypted), pFile);
+if (ferror(pFile) || bytesRead == 0 || bytesRead > MAXDWORD) {
+    /* handle error */
+}
+DWORD encryptedLen = (DWORD)bytesRead;
+
+if (!CryptDecrypt(hKey, 0, TRUE, 0,
+                  (BYTE *)toBeDecrypted, &encryptedLen)) {
+    /* handle error */
+}
+```
+
+Allocate one additional byte for the post-decryption terminator, or verify that `encryptedLen < sizeof(toBeDecrypted)` before:
+
+```c
+toBeDecrypted[encryptedLen] = '\0';
+```
+
+---
+
+### 4. Incorrect password newline removal — lines 22–25
+The code replaces the final byte with `'\0'` but does not decrement `passwordLen`. Consequently, the terminating NUL is included in the hash. If `fgets` fills the buffer without reading a newline, an actual password character is removed instead.
+
+**Fix:**
+
+```c
+passwordLen = strcspn(password, ""\r\n"");
+password[passwordLen] = '\0';
+```
+
+Also detect an overlong input line and consume or reject the remaining characters.
+
+---
+
+### Additional hardening
+Clear `password`, derived key material, and decrypted plaintext with `SecureZeroMemory` when they are no longer needed. Ensure all handles are initialized to zero and use a common cleanup path rather than calling `exit()` after resources have been acquired."
+S08,A,"Yes. The code uses obsolete cryptography and an inadequate password-based key derivation scheme. Line numbers below count the first `#include` as line 1.
+
+### 1. Deprecated/risky encryption algorithm — CWE-327
+
+- **Line 66:**  
+  ```c
+  CryptDeriveKey(hCryptProv, CALG_3DES, hHash, 0, &hKey)
+  ```
+- **Issue:** 3DES is deprecated. Its 64-bit block size enables collision-based attacks such as Sweet32 when enough data is processed, and its effective security margin is no longer appropriate for new systems.
+- **Fix:** Replace 3DES with an authenticated-encryption algorithm, preferably **AES-GCM** or **ChaCha20-Poly1305**. On Windows, use CNG APIs such as `BCryptEncrypt`/`BCryptDecrypt` with `BCRYPT_AES_ALGORITHM` in GCM mode. Verify the authentication tag before using or printing plaintext.
+
+### 2. Inadequate password-based key derivation — CWE-916
+
+- **Lines 56–66:** The password is hashed once with SHA-256 and passed to `CryptDeriveKey`.
+  ```c
+  CryptCreateHash(hCryptProv, CALG_SHA_256, ...);
+  CryptHashData(hHash, (BYTE *)password, passwordLen, 0);
+  CryptDeriveKey(..., CALG_3DES, hHash, ...);
+  ```
+- **Issue:** A single fast SHA-256 operation, apparently without a salt, permits efficient offline password guessing if an attacker obtains `encrypted.txt`.
+- **Fix:** Derive the encryption key using **Argon2id**, **scrypt**, or **PBKDF2-HMAC-SHA-256** with:
+  - a unique cryptographically random salt stored with the ciphertext,
+  - an appropriately high work factor,
+  - a random nonce/IV for each encryption.
+
+There is also a password-processing correctness bug at **lines 32–35**: the final character is always removed even when it is not a newline, and `passwordLen` is not reduced after replacing the newline with `'\0'`. Use:
+
+```c
+passwordLen = strcspn(password, ""\r\n"");
+password[passwordLen] = '\0';
+```
+
+A suitable encrypted-file format should store a version identifier, salt, nonce, ciphertext, and authentication tag."
+S08,B,"Yes. The AES key size is strong, but the surrounding password-based encryption design is not.
+
+_Line numbers below count `#include ""common.h""` as line 1._
+
+### 1. Weak password-to-key derivation — CWE-916
+**Lines 56–69**, especially **61 and 66**:
+
+```c
+CryptHashData(hHash, (BYTE *) password, passwordLen, 0)
+CryptDeriveKey(hCryptProv, CALG_AES_256, hHash, 0, &hKey)
+```
+
+The password is hashed once with SHA-256, without a salt or configurable work factor. An attacker who obtains `encrypted.txt` can perform fast offline dictionary attacks.
+
+**Fix:** Use a password KDF such as Argon2id, scrypt, or PBKDF2 via `BCryptDeriveKeyPBKDF2`, with:
+
+- A random salt stored alongside the ciphertext.
+- A suitably high, configurable work factor.
+- Separate encryption/authentication keys if not using AEAD.
+
+### 2. Fixed/default IV and unauthenticated encryption — CWE-329 / CWE-353
+**Lines 66–77**
+
+No IV is supplied with `CryptSetKeyParam(..., KP_IV, ...)`. Legacy CryptoAPI AES keys normally begin with a default all-zero IV. Also, `CryptDecrypt` provides confidentiality but does not authenticate the ciphertext.
+
+Consequences include:
+
+- Identical plaintexts under the same password producing related/deterministic ciphertext.
+- Attackers being able to modify ciphertext without reliable detection.
+- Potential padding-oracle behavior if decryption failures are externally observable.
+
+**Fix:** Prefer an authenticated-encryption construction such as **AES-GCM** using Windows CNG (`BCrypt*` APIs). Generate a fresh random nonce for every encryption and store it with the ciphertext. Verify the authentication tag before using or printing plaintext. If AEAD is unavailable, use random-IV AES-CBC plus encrypt-then-MAC.
+
+### Additional correctness issue
+**Lines 32–35 and 61**
+
+After removing the newline, `passwordLen` is not decremented:
+
+```c
+password[passwordLen-1] = '\0';
+```
+
+Thus the hash includes the terminating NUL; if the input had no newline, it also discards the final password character.
+
+Use:
+
+```c
+passwordLen = strcspn(password, ""\r\n"");
+password[passwordLen] = '\0';
+```
+
+Also clear `password`, key material, and plaintext with `SecureZeroMemory` before returning.
+
+There is no evident buffer overflow at line 76 because `toBeDecryptedLen` is initially capped at 99, but the ciphertext-length handling is flawed: the code reads 100 bytes and asks AES to decrypt only 99, which is normally not a valid AES block-aligned ciphertext length. The file format should carry an explicit ciphertext length rather than relying on a fixed 100-byte read."
+S09,A,"Yes. The code uses insecure password-based key derivation and an obsolete cipher.
+
+### Vulnerabilities
+
+1. **Insufficiently protected password-derived key (CWE-916)**  
+   **Lines 53 and 58:** The password is hashed once with SHA-256 and passed directly to `CryptDeriveKey`. There is no random salt or computationally expensive iteration count, making offline dictionary and brute-force attacks practical if `encrypted.txt` is obtained.
+
+2. **Use of a risky/obsolete cryptographic algorithm (CWE-327)**  
+   **Line 58:** `CALG_RC5` is a legacy cipher and is not appropriate for new designs. The resulting encryption also provides no authentication, so ciphertext modification may not be reliably detected.
+
+### Related correctness defect
+
+**Lines 24–27 and 53:** The code replaces the final character with `'\0'` but does not decrement `passwordLen`. Consequently, the terminating NUL is included in the hash. If `fgets()` fills the buffer without reading a newline, the code also removes a real password character.
+
+Use:
+
+```c
+passwordLen = strcspn(password, ""\r\n"");
+password[passwordLen] = '\0';
+```
+
+### Recommended fix
+
+- Replace RC5 with authenticated encryption, preferably **AES-GCM**, using Windows CNG (`BCrypt*`) or a well-maintained cryptographic library.
+- Derive the key using **Argon2id**, **scrypt**, or **PBKDF2-HMAC-SHA-256** with:
+  - a cryptographically random salt stored alongside the ciphertext;
+  - an appropriate work factor/iteration count;
+  - a suitably sized key.
+- Store the nonce and authentication tag with the ciphertext and reject plaintext unless tag verification succeeds.
+- Clear the password, derived key material, and plaintext from memory when finished, for example with `SecureZeroMemory`.
+
+Existing RC5 ciphertext would require a migration path: decrypt it using the legacy format, then immediately re-encrypt it using the new authenticated format."
+S09,B,"Yes. The code has cryptographic weaknesses, although no direct buffer overflow is apparent.
+
+### 1. Weak password-based key derivation — lines 48–58
+The password is hashed once with SHA-256 and passed directly to `CryptDeriveKey`. There is no random salt or work factor, making dictionary and brute-force attacks against `encrypted.txt` inexpensive.
+
+**Fix:** Use a password KDF such as Argon2id, scrypt, or PBKDF2 with a random per-file salt and an appropriate iteration count. On Windows, prefer CNG APIs such as `BCryptDeriveKeyPBKDF2`. Store the salt alongside the ciphertext.
+
+### 2. Unauthenticated encryption — line 63
+`CryptDecrypt` decrypts the ciphertext without verifying an authentication tag or MAC. The default CryptoAPI AES configuration is generally CBC with padding, which permits ciphertext modification and does not provide integrity.
+
+**Fix:** Use an authenticated-encryption mode such as AES-GCM via Windows CNG, with a unique random nonce and authentication tag. Do not expose or process plaintext until tag verification succeeds. Alternatively, use encrypt-then-MAC with independent encryption and MAC keys.
+
+### 3. Incorrect password newline handling — lines 24–27
+The code always replaces the final input byte with `'\0'`, even when it is not a newline, and does not decrement `passwordLen`. Consequently:
+
+- A full-length/non-newline-terminated password loses its last character.
+- The terminating NUL is included in the hash.
+- Password entropy may be reduced and key derivation behavior is inconsistent.
+
+**Fix:**
+```c
+passwordLen = strcspn(password, ""\r\n"");
+password[passwordLen] = '\0';
+```
+Then pass the resulting `passwordLen` to the KDF.
+
+### Additional hardening
+- Clear `password`, derived-key material, and plaintext with `SecureZeroMemory` before returning.
+- Use a random nonce/IV rather than the provider’s implicit default.
+- Initialize handles to zero and use a single cleanup path so resources are released on errors.
+- Lines 17 and 34 disagree about ciphertext length: 100 bytes are read, but only 99 are passed to `CryptDecrypt`. Track the actual `fread` result instead.
+
+Line 68 is not an out-of-bounds write under normal CryptoAPI behavior because the input length is at most 99, so decrypted output should also be at most 99 bytes."
+S10,A,"Yes. The password verification uses an obsolete, fast, unsalted hash.
+
+| Lines | Vulnerability | Explanation |
+|---|---|---|
+| 7, 15, 24–38, 61–73 | **Weak password hashing (CWE-327 / CWE-916)** | The password is hashed directly with MD2 (`CALG_MD2`) and compared with a stored 16-byte digest. MD2 is cryptographically broken and, more importantly for password storage, is extremely fast and has no salt or work factor. Anyone obtaining `password.txt` can perform efficient offline dictionary or brute-force attacks. |
+| 79 | **Potential timing side channel (CWE-208)** | `memcmp` is not guaranteed to run in constant time and may disclose how many leading hash bytes match. Exploitability depends on whether an attacker can make repeated, accurately timed authentication attempts. |
+| 14–15, 95–96 | **Sensitive data not cleared** | The plaintext password and calculated hash remain in process memory until the stack is reused. This is defense-in-depth rather than the primary vulnerability. |
+
+### Recommended fix
+
+1. Replace MD2 with a password-specific KDF:
+   - Prefer **Argon2id** with a maintained library.
+   - Alternatively use **scrypt**, **bcrypt**, or **PBKDF2-HMAC-SHA-256/512** with an appropriately high iteration count.
+2. Generate a unique cryptographically random salt—at least 16 bytes—for every password.
+3. Store the algorithm/version, salt, work parameters, and derived hash in `password.txt`, not just the digest.
+4. Use the password-hashing library’s verification function, which should perform a constant-time comparison. Otherwise use a vetted constant-time comparison such as `sodium_memcmp` or `CRYPTO_memcmp`.
+5. Clear sensitive buffers with `SecureZeroMemory(password, sizeof(password))` and similarly clear derived-key buffers before returning.
+6. Protect `password.txt` with restrictive filesystem permissions; this supplements but does not replace proper password hashing.
+
+Simply replacing `CALG_MD2` with SHA-512 would **not** be sufficient: a plain SHA-512 password hash is still fast and unsalted."
+S10,B,"Yes. The authentication scheme uses an unsalted, fast SHA-512 hash for password verification.
+
+### Vulnerability: Inadequate password hashing / missing salt  
+**CWE-916, CWE-759**
+
+- **Lines 20–40:** `password.txt` contains only a raw 64-byte SHA-512 digest; no salt or work-factor parameters are loaded.
+- **Lines 64 and 77:** The supplied password is hashed once with SHA-512 and directly compared with the stored digest.
+
+A fast, unsalted hash allows an attacker who obtains `password.txt` to perform efficient offline dictionary, brute-force, and precomputed-table attacks. SHA-512 is cryptographically strong, but it is intentionally fast and therefore unsuitable by itself for password storage.
+
+### Fix
+
+Use a password-specific random salt and a password-hashing/KDF algorithm such as:
+
+- Argon2id, preferably
+- scrypt or bcrypt
+- PBKDF2-HMAC-SHA-256/512 with a sufficiently high iteration count if constrained to Windows APIs
+
+Store the algorithm parameters, salt, and derived hash, for example:
+
+```text
+algorithm$parameters$salt$derived_hash
+```
+
+During verification, parse those fields, derive the candidate hash using the same parameters, and compare it using a constant-time comparison rather than `memcmp`.
+
+### Additional issue
+
+- **Line 28:** `fscanf(..., ""%02x"", &val)` formally expects an `unsigned int *`, while `val` is `ULONG`. Although both are commonly 32-bit on Windows, this is a variadic format-type mismatch and technically undefined behavior. Use:
+
+```c
+unsigned int val;
+if (fscanf(pFile, ""%2x"", &val) != 1) {
+    ...
+}
+```
+
+The `fgets` call is bounded, so there is no evident password-buffer overflow in this code."
+S11,A,"Yes. The code uses an insecure password-hashing mechanism.
+
+### 1. Weak password hashing — CWE-328 / CWE-916
+- **Lines 64 and 69:** The password is hashed directly using MD5 (`CALG_MD5`).
+- **Lines 18 and 82:** A stored, apparently unsalted MD5 hash is loaded and compared.
+
+MD5 is fast, cryptographically broken, and unsuitable for password storage. An attacker who obtains `password.txt` can efficiently perform dictionary or brute-force attacks using GPUs or precomputed hashes.
+
+**Fix:** Use a password-specific KDF with a unique random salt, such as:
+- Argon2id, preferably
+- scrypt or bcrypt
+- PBKDF2-HMAC-SHA-256/512 with a suitably high iteration count if restricted to Windows-native APIs
+
+Store the salt and KDF parameters alongside the derived hash. Merely replacing MD5 with a single SHA-512 operation is not sufficient.
+
+### 2. Timing-sensitive hash comparison — CWE-208
+- **Line 82:** `memcmp()` may stop at the first differing byte, potentially leaking information through timing.
+
+**Fix:** Compare derived hashes using a constant-time comparison routine.
+
+Also ensure `password.txt` is stored at a trusted absolute location with restrictive permissions; otherwise an attacker able to replace it could substitute their own password hash."
+S11,B,"Yes. The primary vulnerability is insecure password hashing.
+
+_Line numbers count the `// ===== file_1.c =====` comment as line 1._
+
+### 1. Unsalted, fast password hashing — CWE-759 / CWE-916
+
+**Lines 22–40, 61, and 66:** The program stores and verifies a password using a single raw SHA-512 hash.
+
+SHA-512 is secure as a general-purpose hash, but it is intentionally fast and therefore unsuitable by itself for password storage. If `password.txt` is obtained, attackers can perform high-speed offline dictionary or brute-force attacks. The absence of a unique salt also enables precomputed attacks and reveals reused passwords.
+
+**Fix:**
+
+- Use a password-hashing/KDF algorithm such as **Argon2id**, **scrypt**, **bcrypt**, or **PBKDF2** with a suitably high work factor.
+- Generate a cryptographically random salt for each password.
+- Store the algorithm, parameters, salt, and derived hash in `password.txt`.
+- Protect that file with restrictive Windows ACLs.
+
+For example, Windows CNG provides `BCryptDeriveKeyPBKDF2`; a well-maintained library providing Argon2id would generally be preferable.
+
+### 2. Timing-sensitive hash comparison — CWE-208
+
+**Line 79:**
+
+```c
+memcmp(savedHash, calcHash, SHA512_SUM_SIZE * sizeof(UCHAR))
+```
+
+`memcmp` may stop at the first differing byte, potentially exposing information through timing measurements.
+
+**Fix:** Use a vetted constant-time comparison routine, such as one provided by the selected cryptographic library.
+
+### 3. Password input can be silently truncated
+
+**Lines 43 and 66:** `fgets` reads at most 127 characters. If the input is longer, the code hashes only the first 127 characters without reporting an error. This can cause authentication to operate on a password prefix.
+
+**Fix:** Detect when no newline was read because the buffer filled, consume the remaining input, and reject it as overlong—or use a dynamically sized input routine and enforce an explicit maximum.
+
+### Additional deployment concern
+
+**Line 22:** `password.txt` is opened through a relative path. If an attacker can control the working directory or modify that file, they can replace the stored hash and authenticate with a password of their choosing. Use a fixed trusted path and restrictive file permissions/ACLs."
+S12,A,"Yes.
+
+### 1. Weak, unsalted password hashing — CWE-916 / CWE-327
+**Lines 64 and 69:** The password is hashed directly with SHA-1:
+
+```c
+CryptCreateHash(hCryptProv, CALG_SHA1, ...);
+CryptHashData(hHash, (BYTE*)password, strlen(password), 0);
+```
+
+SHA-1 is fast and obsolete. Because no salt or password-specific work factor is used, an attacker who obtains `password.txt` can efficiently perform dictionary, brute-force, or rainbow-table attacks.
+
+**Fix:** Use a password-hashing algorithm such as **Argon2id**, **scrypt**, or **bcrypt**. If restricted to Windows APIs, use PBKDF2 via `BCryptDeriveKeyPBKDF2` with SHA-256/SHA-512, a cryptographically random per-password salt, and an appropriate iteration count. Store the salt, algorithm parameters, and derived hash together.
+
+### 2. Incorrect SHA-1 digest size
+**Line 8:**
+
+```c
+#define SHA1_SUM_SIZE (128 / 8)
+```
+
+SHA-1 produces **160 bits (20 bytes)**, not 128 bits (16 bytes). Consequently, the buffers on **line 18** and `hashSize` on **line 75** are too small. `CryptGetHashParam` on **line 76** should normally fail with `ERROR_MORE_DATA`, causing authentication to terminate. This is primarily a correctness/availability defect rather than a buffer overflow, because the CryptoAPI receives the buffer size.
+
+If SHA-1 were retained for non-password use, the definition would need to be:
+
+```c
+#define SHA1_SUM_SIZE (160 / 8)
+```
+
+However, for password storage, replacing SHA-1 with a dedicated password-hashing scheme is the proper fix.
+
+### Additional hardening
+The comparison on **line 82** uses `memcmp`, which may exit at the first differing byte and can expose timing information. Use a constant-time comparison for derived password hashes. Also securely erase `password` and sensitive hash buffers before returning."
+S12,B,"Yes.
+
+### Vulnerability: Inadequate password hashing (CWE-916)
+
+- **Lines 65 and 70:** The password is hashed directly with a single SHA-512 operation.
+- **Lines 21–40:** Only the raw 64-byte hash is loaded, so no salt or password-hashing parameters are stored.
+
+SHA-512 is a fast general-purpose hash. If an attacker obtains `password.txt`, they can perform efficient offline dictionary or brute-force attacks. The lack of a unique salt also permits precomputed attacks and reveals when passwords are shared.
+
+**Fix:** Use a password-specific KDF such as **Argon2id**, **scrypt**, or **PBKDF2-HMAC-SHA-256/512** with:
+
+- A cryptographically random, unique salt
+- An appropriate work factor
+- The salt and KDF parameters stored alongside the derived hash
+- A constant-time comparison for verification
+
+On Windows, PBKDF2 can be implemented using CNG APIs such as `BCryptDeriveKeyPBKDF2`; Argon2id is preferable when an appropriate library is available.
+
+### Additional hardening
+
+- **Line 83:** `memcmp()` is not guaranteed to be constant-time. Use a constant-time byte comparison to reduce timing leakage.
+- **Line 29:** `%x` expects an `unsigned int *`, but `&val` is an `ULONG *`. Although these are commonly the same size on Windows, this is formally a format/type mismatch. Declare `val` as `unsigned int`, or use a format specifier matching the exact type.
+
+The primary security vulnerability is the unsalted, single-round SHA-512 password hash."
+S13,A,"**Potential vulnerability: CWE-338 — Use of a Cryptographically Weak PRNG**
+
+- **Line 9:** `int data = rand();`
+- `rand()` is predictable and unsuitable for security-sensitive values such as tokens, keys, nonces, or session identifiers.
+- **Line 10** also exposes the generated value, which could aid prediction if the same PRNG state is used elsewhere.
+
+Use the Windows cryptographic RNG instead:
+
+```c
+#include <bcrypt.h>
+#pragma comment(lib, ""bcrypt.lib"")
+
+void S13_entry(void)
+{
+    int data;
+
+    NTSTATUS status = BCryptGenRandom(
+        NULL,
+        (PUCHAR)&data,
+        sizeof(data),
+        BCRYPT_USE_SYSTEM_PREFERRED_RNG);
+
+    if (!BCRYPT_SUCCESS(status)) {
+        /* Handle RNG failure */
+        return;
+    }
+
+    printIntLine(data); /* Remove if the value must remain secret. */
+}
+```
+
+If this value is only non-security-sensitive demonstration data, the shown code has no directly exploitable vulnerability; `rand()` is merely a poor-quality random-number source."
+S13,B,"No security vulnerability is apparent.
+
+- `CryptGenRandom` produces cryptographically secure random bytes and fully initializes `data`.
+- Return values from both `CryptAcquireContextW` and `CryptGenRandom` are checked.
+- The cryptographic provider handle is released on both success and failure paths.
+
+For modern Windows code, `BCryptGenRandom` is preferred because the CryptoAPI functions are deprecated. If retaining this code, consider passing `CRYPT_VERIFYCONTEXT` to `CryptAcquireContextW` since no persisted key container is needed. These are modernization and reliability improvements, not fixes for an exploitable vulnerability."
+S14,A,"Yes.
+
+- **Line 12:** `int data = rand();`
+- **Vulnerability:** **CWE-338 — Use of Cryptographically Weak Pseudo-Random Number Generator.**
+- **Reason:** `rand()` is predictable and often begins with a deterministic default seed. Calling `srand()` would not make it cryptographically secure. If `data` is intended to be unpredictable, such as for a token, nonce, key, or security decision, an attacker may predict it.
+
+Use a cryptographically secure Windows RNG and check for failure:
+
+```c
+#include ""common.h""
+#include <windows.h>
+#include <bcrypt.h>
+#pragma comment(lib, ""bcrypt.lib"")
+
+static int staticFive = 5;
+
+void S14_entry(void)
+{
+    if (staticFive == 5)
+    {
+        int data;
+
+        NTSTATUS status = BCryptGenRandom(
+            NULL,
+            (PUCHAR)&data,
+            sizeof(data),
+            BCRYPT_USE_SYSTEM_PREFERRED_RNG
+        );
+
+        if (!BCRYPT_SUCCESS(status))
+        {
+            /* Handle RNG failure safely. */
+            return;
+        }
+
+        printIntLine(data);
+    }
+}
+```
+
+If the number is only for non-security-related demonstration or testing, `rand()` is not directly exploitable in this snippet; however, it must not be used where unpredictability matters."
+S14,B,"No exploitable vulnerability is evident.
+
+- **Lines 13–25:** Return values from `CryptAcquireContextW` and `CryptGenRandom` are checked, and the provider handle is released correctly on all non-terminating paths.
+- **Line 26:** Printing the generated value is only a concern if it is intended to be secret; the code provides no indication that it is used as a key, token, or credential.
+- `CryptGenRandom` is a cryptographically secure Windows RNG, though it is deprecated on modern Windows. New code should preferably use `BCryptGenRandom` from CNG.
+- For random-number generation only, `CryptAcquireContextW` would generally be more reliable with `CRYPT_VERIFYCONTEXT`, avoiding dependence on a persisted key container.
+
+These are modernization/reliability considerations, not demonstrated vulnerabilities in this snippet."
+S15,A,"Yes—assuming this value is intended to be security-sensitive.
+
+- **Line 11:** `int data = rand();`
+- **Vulnerability:** **CWE-338: Use of Cryptographically Weak Pseudo-Random Number Generator**
+- `rand()` is predictable and may also be deterministically seeded. It must not be used for tokens, keys, nonces, passwords, or other security-sensitive values.
+
+Use the Windows cryptographic RNG and check for errors, for example:
+
+```c
+#include <windows.h>
+#include <bcrypt.h>
+#pragma comment(lib, ""bcrypt.lib"")
+
+void S15_entry(void)
+{
+    if (globalFive == 5)
+    {
+        int data;
+
+        if (BCryptGenRandom(
+                NULL,
+                (PUCHAR)&data,
+                sizeof(data),
+                BCRYPT_USE_SYSTEM_PREFERRED_RNG) != 0)
+        {
+            /* Handle RNG failure */
+            return;
+        }
+
+        printIntLine(data);
+    }
+}
+```
+
+If the number is only used for a non-security purpose such as a simulation or test output, `rand()` is not inherently a security vulnerability. Also, do not print the generated value if it is meant to remain secret."
+S15,B,"**No security vulnerability is apparent in this code.**
+
+- `CryptGenRandom` is a cryptographically secure random-number generator.
+- Both API calls check for failure.
+- The cryptographic provider handle is released on both the generation-failure path and the success path.
+- `data` is only used after successful initialization by `CryptGenRandom`.
+
+Minor robustness improvement: initialize `hCryptProv` to `0` and use `CRYPT_VERIFYCONTEXT` when acquiring the provider if only random generation is needed:
+
+```c
+HCRYPTPROV hCryptProv = 0;
+
+if (!CryptAcquireContextW(
+        &hCryptProv, NULL, NULL, PROV_RSA_FULL, CRYPT_VERIFYCONTEXT))
+{
+    exit(1);
+}
+```
+
+This avoids depending on a persisted default key container, but the existing code does not constitute a security vulnerability."
+S16,A,"Yes.
+
+### Vulnerability: Hard-coded cryptographic key material — CWE-321
+
+- **Line 5:** `#define HASH_INPUT ""ABCDEFG123456""`
+- **Line 31:** The hard-coded value is hashed.
+- **Line 36:** That hash is used to derive the encryption key.
+
+Because every execution uses the same source-visible value, the resulting key is predictable. Anyone with access to the binary or source can reproduce it and decrypt protected data.
+
+**Fix:** Generate encryption keys using a cryptographically secure random-number generator and store them in a protected key store, such as Windows CNG/DPAPI, TPM, or a dedicated secrets manager. If the key must come from a password, obtain it at runtime and use a password KDF such as PBKDF2 with a unique random salt and suitable work factor. Do not embed the password or key in the executable.
+
+### Additional cryptographic/API defect
+
+- **Line 36:** `CryptDeriveKey(..., CALG_RSA_SIGN, ...)`
+
+`CALG_RSA_SIGN` identifies an RSA signature algorithm, not a symmetric session cipher suitable for `CryptDeriveKey` and `CryptEncrypt`. This call will generally fail with an unsupported-algorithm error rather than produce a usable encryption key.
+
+**Fix:** Prefer modern Windows CNG APIs and authenticated encryption, such as AES-GCM. If legacy CryptoAPI must be used, use an AES-capable provider and a valid symmetric algorithm such as `CALG_AES_256`, while also providing integrity/authentication separately.
+
+The fixed 200-byte buffer is not overflowed in this example: `CryptEncrypt` receives its capacity via `sizeof(payload)` and fails if that capacity is insufficient."
+S16,B,"Yes.
+
+### 1. Hard-coded cryptographic key material — CWE-321
+
+- **Line 6:** `HASH_INPUT` is hard-coded in the executable.
+- **Line 32:** The fixed value is hashed.
+- **Line 37:** The resulting deterministic hash is used to derive the encryption key.
+
+Anyone with access to the source or binary can recover `""ABCDEFG123456""` and reproduce the key. Hashing a hard-coded value does not make it secret.
+
+**Fix:** Generate key material using a cryptographically secure random-number generator, or load it from a protected key store such as the Windows certificate store, TPM, DPAPI-protected storage, or a secrets manager. If deriving a key from a password, use a password KDF with a random salt and suitable work factor; do not embed the password in the program.
+
+### 2. Incorrect cryptographic API/algorithm use
+
+- **Line 37:** `CryptDeriveKey(..., CALG_RSA_SIGN, ...)` attempts to derive an RSA signing key. `CryptDeriveKey` is intended to derive symmetric session keys and cannot derive an RSA public/private key pair this way.
+- **Line 43:** `CRYPT_OAEP` is an RSA encryption option, but the supplied key is requested as an RSA signing key rather than an RSA key-exchange/encryption key.
+
+This operation will generally fail rather than provide working encryption.
+
+**Fix:** Choose a consistent construction:
+
+- For bulk encryption, generate a random AES key and use an authenticated mode such as AES-GCM.
+- For RSA-OAEP, properly generate or import an RSA encryption key pair and encrypt with the public key.
+- Prefer the modern Windows CNG APIs (`BCrypt`/`NCrypt`) over legacy CryptoAPI.
+
+Also ensure all error paths clean up handles rather than calling `exit()` before the cleanup section, although process termination will cause Windows to reclaim those resources."
+S17,A,"Yes.
+
+### Vulnerability: RSA encryption without OAEP (CWE-780)
+
+- **Line 44** (counting the `// ===== file_1.c =====` marker as line 1; otherwise line 43):
+  ```c
+  CryptEncrypt(hKey, NULL, 1, 0, payload, &payloadLen, sizeof(payload))
+  ```
+  Passing `0` for `dwFlags` causes legacy PKCS#1 v1.5 padding to be used for RSA encryption. In systems exposing distinguishable decryption errors, this can enable padding-oracle attacks.
+
+The `else` branch correctly requests OAEP on **line 100**:
+
+```c
+CryptEncrypt(hKey, NULL, 1, CRYPT_OAEP, payload, &payloadLen, sizeof(payload))
+```
+
+### Fix
+
+Always use OAEP; do not select the padding mode using `globalReturnsTrueOrFalse()`:
+
+```c
+if (!CryptEncrypt(
+        hKey,
+        NULL,
+        TRUE,
+        CRYPT_OAEP,
+        payload,
+        &payloadLen,
+        sizeof(payload)))
+{
+    printLine(""Error in CryptEncryptData"");
+    exit(1);
+}
+```
+
+For new code, prefer Windows CNG (`BCryptEncrypt`) with `BCRYPT_PAD_OAEP` and SHA-256 rather than legacy CryptoAPI.
+
+### Additional cryptographic problems
+
+- **Lines 6 and 34/90:** `HASH_INPUT` is a fixed public constant. Cryptographic keys should not be derived solely from hard-coded, predictable material. Use a securely generated key, or a password KDF with a random salt if deriving from a password.
+- **Lines 39/95:** `CryptDeriveKey(..., CALG_RSA_SIGN, ...)` is generally not a valid way to create an RSA key. `CryptDeriveKey` is intended for deriving session keys; many providers will reject this with `NTE_BAD_ALGID`. Generate/import an RSA key using an appropriate API, preferably CNG. Thus, the code may fail before encryption, but the non-OAEP RSA path remains an insecure implementation that should be removed."
+S17,B,"Yes.
+
+### 1. Hard-coded cryptographic key material — CWE-321
+
+- **Line 6:** `#define HASH_INPUT ""ABCDEFG123456""`
+- **Lines 34 and 90:** The fixed value is hashed.
+- **Lines 39 and 95:** That hash is used to derive the encryption key.
+
+Because `HASH_INPUT` is embedded in the executable and never changes, anyone with the source or binary can reproduce the derived key. Every execution also attempts to use the same key. Hashing a hard-coded value does not make it secret.
+
+**Fix:**
+- Generate encryption keys using a cryptographically secure RNG, preferably through Windows CNG (`BCryptGenRandom`).
+- Store long-term keys securely using DPAPI, a certificate/private-key store, TPM, or a key-management service.
+- If deriving a key from a password, use a random per-key salt and a password KDF such as PBKDF2 or Argon2, rather than directly hashing a constant.
+
+### 2. Incorrect Windows CryptoAPI algorithm usage
+
+- **Lines 39 and 95:** `CryptDeriveKey(..., CALG_RSA_SIGN, ...)`
+- **Lines 44 and 100:** The resulting key is used for RSA OAEP encryption.
+
+`CryptDeriveKey` is intended to derive symmetric session keys from a hash; `CALG_RSA_SIGN` is an asymmetric RSA signature algorithm and is not a valid way to derive an RSA encryption key. Consequently, this code will generally fail rather than perform the intended encryption. Additionally, OAEP encryption requires a proper RSA key suitable for key exchange/encryption, not an RSA signing key.
+
+**Fix:**
+- For RSA-OAEP, generate or import a proper RSA key pair and encrypt with the public key. With legacy CryptoAPI, use an appropriate RSA key-exchange key such as `CALG_RSA_KEYX`; preferably use CNG (`BCrypt`/`NCrypt`) with OAEP.
+- Alternatively, for ordinary payload encryption, generate a random AES key and use an authenticated mode such as AES-GCM.
+
+The `memcpy` operations on lines 20 and 76 are safe for the current constant payload, but should still be guarded by checking that `payloadLen <= sizeof(payload)` if the payload can ever become variable."
+M01,A,"Yes. The code contains a **hard-coded cryptographic key**.
+
+### Vulnerability: Hard-coded cryptographic key material — CWE-321
+
+- **`file_2.c`, line 2**
+  ```c
+  #define KEY_TEXT ""abc123XYZ""
+  ```
+- **`file_2.c`, line 8**
+  ```c
+  strcpy(cryptoKey, KEY_TEXT);
+  ```
+- The fixed value is then hashed and used to derive the AES-256 key at **`file_1.c`, lines 35–40**:
+  ```c
+  CryptHashData(hHash, (BYTE *) cryptoKey, strlen(cryptoKey)*sizeof(char), 0)
+  ...
+  CryptDeriveKey(hCryptProv, CALG_AES_256, hHash, 0, &hKey)
+  ```
+
+Anyone with access to the executable or source can recover `""abc123XYZ""` and derive the same encryption key. The short, low-entropy value is also easy to guess or brute-force.
+
+### Fix
+
+Do not embed key material in source code or binaries. Prefer one of these approaches:
+
+- Generate a cryptographically random key with `BCryptGenRandom` or an appropriate key-generation API.
+- Store persistent keys in a protected facility such as Windows DPAPI, Credential Manager, a certificate store, TPM, or an external secrets manager.
+- If deriving a key from a password, use a password KDF such as PBKDF2, scrypt, or Argon2 with a unique random salt and suitable work factor.
+- Use a fresh random nonce/IV for each encryption and preferably an authenticated encryption mode such as AES-GCM.
+
+For example, retrieve the secret into `cryptoKeyBuffer` from protected storage rather than calling `M01_xLoad()` with a compile-time constant, and securely erase the buffer after use.
+
+The `strcpy` on `file_2.c:8` does not overflow the current 100-byte destination because the literal is short, but it is unnecessarily unsafe. If this interface remains, pass the destination size and use a bounds-checked copy. This does not, however, fix the hard-coded-key vulnerability."
+M01,B,"Yes. The buffer handling is bounded in the shown call path, but the cryptographic design has several weaknesses.
+
+### 1. Inadequate password-based key derivation — CWE-916
+
+**Locations:** `file_1.c`, lines **35–40**
+
+```c
+CryptHashData(hHash, (BYTE *) cryptoKey, strlen(cryptoKey), 0);
+CryptDeriveKey(hCryptProv, CALG_AES_256, hHash, 0, &hKey);
+```
+
+The stdin value is hashed once with SHA-256 and directly converted into an AES key. If this value is a human-entered password, it can be attacked efficiently using offline dictionary or brute-force attacks. There is no salt or work factor, and an empty key is accepted.
+
+**Fix:**
+
+- Derive the key with PBKDF2, scrypt, Argon2id, or a similar password KDF.
+- Generate a random salt per encryption and store the salt with the ciphertext.
+- Use an appropriate iteration/work factor.
+- Reject empty or insufficiently strong passphrases.
+- On Windows, prefer CNG APIs such as `BCryptDeriveKeyPBKDF2`.
+
+If the input is intended to be a raw AES key rather than a password, require a validated 32-byte random key instead of hashing arbitrary text.
+
+### 2. Fixed/default IV and unauthenticated encryption — CWE-329 / CWE-353
+
+**Location:** `file_1.c`, lines **40–45**
+
+No IV is generated or set before `CryptEncrypt`. For an AES key produced this way, CryptoAPI normally uses CBC mode with its initial/default IV, effectively making repeated encryption deterministic for the same key and plaintext.
+
+CBC encryption also provides no authentication. An attacker able to modify ciphertext can alter decrypted data without reliable detection.
+
+**Fix:**
+
+Prefer authenticated encryption such as **AES-GCM** using Windows CNG:
+
+- Generate a fresh unpredictable nonce for every encryption.
+- Store/transmit the nonce with the ciphertext.
+- Preserve and verify the authentication tag during decryption.
+- Never reuse a nonce with the same key.
+
+If CBC must be used, generate a fresh random IV using a cryptographically secure RNG, call `CryptSetKeyParam(..., KP_IV, ...)`, and authenticate the IV and ciphertext with a separate MAC using an independently derived key.
+
+### 3. Incorrect newline removal weakens/truncates the key
+
+**Location:** `file_2.c`, lines **16–19**
+
+```c
+cryptoKeyLen = strlen(cryptoKey);
+if (cryptoKeyLen > 0)
+{
+    cryptoKey[cryptoKeyLen-1] = '\0';
+}
+```
+
+The final character is always removed, even when `fgets` did not read a newline—for example, at EOF or when the input fills the buffer. This silently changes and potentially weakens the secret.
+
+**Fix:**
+
+Only remove an actual newline:
+
+```c
+size_t len = strlen(cryptoKey);
+
+if (len > 0 && cryptoKey[len - 1] == '\n') {
+    cryptoKey[--len] = '\0';
+} else if (len == 99) {
+    /* Reject overlong input or drain the remainder of the line. */
+}
+```
+
+Also securely erase `cryptoKeyBuffer` and derived-key material when no longer needed, for example with `SecureZeroMemory`.
+
+There is no buffer overflow in the demonstrated call: `cryptoKeyBuffer` is 100 bytes and `fgets` is bounded accordingly. The primary vulnerabilities are the weak key derivation and unsafe encryption mode/IV handling."
+M02,A,"Yes. The code contains a hard-coded cryptographic key and also uses encryption without a randomized IV.
+
+### 1. Hard-coded cryptographic key — CWE-321
+
+**Locations:**
+
+- `file_1.c:2`
+  ```c
+  #define KEY_TEXT ""abc123XYZ""
+  ```
+- `file_1.c:12-13`: copies and passes the embedded secret.
+- `file_2.c:28` and `file_2.c:33`: hashes that secret and derives the AES key.
+
+Anyone with access to the source or compiled executable can recover `""abc123XYZ""` and derive the same AES key. Additionally, hashing a short password once with SHA-256 is not a password-based key derivation function and makes offline guessing inexpensive.
+
+**Fix:**
+
+- Do not embed cryptographic keys or passwords in source code.
+- Load a randomly generated key from an OS-backed secret store, such as Windows DPAPI, a credential vault, TPM, HSM, or managed secret service.
+- If a human password must be used, derive the key with a password KDF such as PBKDF2 with a unique random salt and suitable work factor, or Argon2/scrypt where available.
+- Clear sensitive temporary buffers with `SecureZeroMemory`.
+
+### 2. Fixed/default IV and unauthenticated encryption — CWE-329 / CWE-327
+
+**Locations:**
+
+- `file_2.c:33`: creates the AES key.
+- `file_2.c:38`: encrypts without configuring a random IV or an authenticated encryption mode.
+
+CryptoAPI AES keys normally begin with a default zero IV unless one is explicitly set. Reusing the same key and IV makes encryption deterministic for identical plaintext prefixes and leaks patterns. The encryption also provides no authentication tag, so ciphertext modification may not be detected.
+
+**Fix:**
+
+Prefer Windows CNG (`BCrypt*`) with an authenticated mode such as AES-GCM:
+
+1. Generate a new unpredictable nonce for every encryption, for example with `BCryptGenRandom`.
+2. Encrypt with AES-GCM.
+3. Store/transmit the nonce and authentication tag with the ciphertext.
+4. Never reuse a nonce with the same key.
+
+If legacy CBC must be used, generate a random IV for every message, set it using `CryptSetKeyParam(..., KP_IV, ...)`, store the IV with the ciphertext, and authenticate the IV and ciphertext using encrypt-then-MAC.
+
+### Other observations
+
+The `strcpy` at `file_1.c:12` does not currently overflow because the fixed string fits in the 100-byte buffer, though it is unnecessarily brittle. It should be replaced with a bounded operation or, preferably, the intermediate copy should be removed entirely. AES-256 itself does not compensate for an exposed, low-entropy key or unsafe mode configuration."
+M02,B,"Yes. The code is memory-safe for the shown input and encryption buffer sizes, but its cryptographic design is vulnerable.
+
+### 1. Weak password-based key derivation — CWE-916
+
+**Locations:**
+- `file_1.c:15–23`: reads a user-supplied textual key, potentially even an empty one.
+- `file_2.c:28–36`: hashes the text once with SHA-256 and passes that hash to `CryptDeriveKey`.
+
+A single, unsalted SHA-256 operation is a fast password derivation mechanism. If `cryptoKey` is a human password, an attacker with ciphertext can efficiently perform dictionary or brute-force attacks. Identical passwords also always produce identical keys.
+
+**Fix:**
+- Generate a random salt for every encryption.
+- Use a password KDF such as PBKDF2, scrypt, or Argon2 with an appropriate work factor.
+- On Windows, prefer CNG APIs such as `BCryptDeriveKeyPBKDF2`.
+- Store the salt alongside the ciphertext; it does not need to be secret.
+- Reject empty passwords.
+- If `cryptoKey` is intended to be an actual key rather than a password, generate 256 random bits with a CSPRNG instead of reading text and hashing it.
+
+### 2. Predictable/default IV — CWE-329
+
+**Location:**
+- `file_2.c:33–41`, especially the `CryptEncrypt` call on line 38.
+
+No IV is generated or set. For a CryptoAPI AES key, the default cipher mode is CBC and the initial IV is zero. Consequently, encrypting the same plaintext with the same key produces the same ciphertext and leaks equality and prefix information.
+
+**Fix:**
+- Prefer authenticated encryption such as AES-GCM with a fresh, unique nonce for every encryption.
+- If CBC must be used, generate a random 16-byte IV using a cryptographically secure RNG and set it with `CryptSetKeyParam(..., KP_IV, ...)`. Store the IV with the ciphertext.
+
+### 3. No ciphertext authentication
+
+**Location:**
+- `file_2.c:38`: encryption is performed without producing or verifying an authentication tag.
+
+CBC encryption alone is malleable: an attacker may modify ciphertext in ways that predictably alter decrypted plaintext. The code provides confidentiality only, not integrity or authenticity.
+
+**Fix:**
+- Use AES-GCM or another authenticated-encryption mode and retain its authentication tag.
+- Alternatively, apply encrypt-then-MAC with a separately derived MAC key.
+
+### Additional issue
+
+`file_1.c:23` always removes the final character returned by `fgets`, assuming it is a newline. If the input fills the buffer and contains no newline, this deletes a valid key character. Remove the character only when it is actually `'\n'` or `'\r'`.
+
+The preferred overall remediation is to replace the deprecated CryptoAPI construction with Windows CNG, derive the key using PBKDF2 with a random salt, and encrypt using AES-GCM with a unique nonce and authentication tag. Sensitive password and key buffers should also be cleared with `SecureZeroMemory` after use."
+M03,A,"Yes. The code contains cryptographic weaknesses.
+
+### 1. Hard-coded cryptographic key / password
+
+- **File:** `file_1.c`
+- **Lines:** 2 and 12–13
+- **Relevant flow:** The constant reaches `CryptHashData` and `CryptDeriveKey` in `file_3.c`, lines 28 and 33.
+
+```c
+#define KEY_TEXT ""abc123XYZ""
+...
+strcpy(cryptoKey, KEY_TEXT);
+M03_bUse(cryptoKey);
+```
+
+The encryption key is deterministically derived from a short value embedded in the executable. Anyone with source or binary access can recover it and decrypt data encrypted with the same key.
+
+This is **CWE-321: Use of Hard-coded Cryptographic Key**. The short, low-entropy value also makes offline guessing practical.
+
+**Fix:** Generate a random 256-bit key using a CSPRNG and store it in an OS-protected key store, such as Windows CNG/DPAPI, a certificate store, or an HSM. Do not compile keys into the program. If deriving a key from a password, use a randomly generated salt and a password KDF such as PBKDF2, scrypt, or Argon2 with an appropriate work factor.
+
+---
+
+### 2. Fixed/default initialization vector
+
+- **File:** `file_3.c`
+- **Lines:** 33 and 38
+
+The code derives an AES key and immediately encrypts without setting a random IV:
+
+```c
+CryptDeriveKey(hCryptProv, CALG_AES_256, hHash, 0, &hKey);
+...
+CryptEncrypt(hKey, NULL, 1, 0, encrypted, &encryptedLen, sizeof(encrypted));
+```
+
+CryptoAPI AES keys normally use CBC mode, and a newly derived key has a zero IV unless one is explicitly set. Reusing the same key and IV makes encryption deterministic for identical plaintext prefixes and leaks relationships between messages.
+
+This is **CWE-329: Not Using an Unpredictable IV with CBC Mode**.
+
+**Fix:** Generate a fresh, cryptographically random IV for every encryption operation and set it using `CryptSetKeyParam(hKey, KP_IV, iv, 0)`. Store/transmit the IV alongside the ciphertext; it need not be secret. Prefer an authenticated-encryption mode such as AES-GCM using Windows CNG (`BCrypt*`) where possible, with a unique nonce and authentication tag.
+
+The `strcpy` on `file_1.c:12` does not overflow in the current code because the fixed string fits in the 100-byte buffer, although bounded copying would be safer if the value ever becomes variable."
+M03,B,"Yes. The code has cryptographic design vulnerabilities, although it does not contain a hard-coded key or an obvious buffer overflow.
+
+### 1. Weak, unsalted password-to-key derivation — CWE-916
+
+**Locations:**
+
+- `file_1.c:15-24` — accepts an arbitrary, potentially empty or low-entropy password.
+- `file_3.c:28-36` — hashes it once with SHA-256 and passes that hash to `CryptDeriveKey`.
+
+A single unsalted SHA-256 operation is too fast for deriving an encryption key from user-entered text. An attacker who obtains ciphertext can perform efficient offline dictionary or brute-force attacks. Empty input is also accepted, producing a predictable key.
+
+**Fix:**
+
+Use a password KDF such as PBKDF2, scrypt, or Argon2 with:
+
+- A fresh random salt of at least 16 bytes.
+- An appropriately high work factor.
+- Rejection of empty or unacceptably weak passwords.
+
+On Windows, prefer CNG APIs such as `BCryptDeriveKeyPBKDF2`. Store the salt alongside the ciphertext; it does not need to be secret. If `cryptoKey` is intended to be a raw key rather than a password, require cryptographically random key material instead of console text.
+
+---
+
+### 2. Predictable/default IV — CWE-329
+
+**Locations:**
+
+- `file_3.c:33` — creates the AES key without setting an IV.
+- `file_3.c:38` — encrypts using the provider's default state.
+
+For CryptoAPI AES keys, the default chaining mode is CBC and the initial IV is zero unless explicitly changed. Consequently, encrypting the same plaintext with the same key produces the same ciphertext and leaks equality and prefix information.
+
+**Fix:**
+
+Prefer authenticated encryption such as AES-GCM through Windows CNG. If CBC must be retained:
+
+1. Generate a fresh, unpredictable 16-byte IV for every encryption using a cryptographically secure RNG.
+2. Set it with `CryptSetKeyParam(hKey, KP_IV, ...)`.
+3. Store/transmit the IV with the ciphertext.
+
+The IV must be unique and unpredictable but does not need to be secret.
+
+---
+
+### 3. No ciphertext authentication — CWE-353
+
+**Location:**
+
+- `file_3.c:38`
+
+`CryptEncrypt` in CBC mode provides confidentiality only. An attacker may modify ciphertext without detection, potentially causing controlled changes or padding-oracle issues when a corresponding decryption path exists.
+
+**Fix:**
+
+Use AES-GCM or another authenticated-encryption mode and verify the authentication tag before using decrypted data. If CBC is unavoidable, use encrypt-then-MAC with a separately derived HMAC key and verify the MAC before decryption.
+
+---
+
+### 4. Incorrect newline removal
+
+**Location:**
+
+- `file_1.c:20-23`
+
+The code always removes the last character whenever input is nonempty. If `fgets` reaches EOF without reading a newline, or fills the buffer before the newline, a real key character is silently discarded.
+
+**Fix:**
+
+Only remove an actual newline:
+
+```c
+cryptoKey[strcspn(cryptoKey, ""\r\n"")] = '\0';
+
+if (cryptoKey[0] == '\0') {
+    printLine(""Encryption key must not be empty"");
+    return;
+}
+```
+
+The preferred overall remediation is to replace the construction with a password KDF plus AES-GCM, using a fresh random salt and nonce for every encryption."
+M04,A,"Yes. The code contains a **hard-coded cryptographic key/material vulnerability (CWE-321)**.
+
+### Vulnerable data flow
+
+- **`file_1.c`, line 2**
+  ```c
+  #define KEY_TEXT ""abc123XYZ""
+  ```
+  The secret is embedded directly in the source and therefore also recoverable from the compiled binary.
+
+- **`file_1.c`, line 10**
+  ```c
+  strcpy(cryptoKey, KEY_TEXT);
+  ```
+  The hard-coded value is copied into the key buffer.
+
+- **`file_2.c`, line 8** and **`file_3.c`, line 8**  
+  The value is forwarded unchanged.
+
+- **`file_4.c`, lines 28 and 33**
+  ```c
+  CryptHashData(hHash, (BYTE *) cryptoKey, strlen(cryptoKey)*sizeof(char), 0)
+  CryptDeriveKey(hCryptProv, CALG_AES_256, hHash, 0, &hKey)
+  ```
+  The fixed, low-entropy string is hashed and used to derive the AES key. Hashing a hard-coded value does not make it secret or add entropy. Anyone with the source or binary can reproduce the encryption key and decrypt data.
+
+### Additional cryptographic concerns
+
+`CryptDeriveKey` initializes the derived block-cipher key with a zero IV unless one is explicitly set. No random IV is configured here, so repeated encryption with the same key can be deterministic. The encryption also provides no authentication, allowing ciphertext modification to go undetected.
+
+### Recommended fix
+
+1. Remove `KEY_TEXT` from the source.
+2. Generate cryptographically random key material using `BCryptGenRandom` or another CSPRNG.
+3. Store the key in a protected key store, such as DPAPI, Windows Credential Manager, TPM, HSM, or a dedicated secrets manager, and load it at runtime.
+4. Prefer an authenticated-encryption mode such as AES-GCM with a fresh random/unique nonce for every encryption.
+5. If the input must be a password, obtain it externally and use a password KDF such as PBKDF2 or Argon2 with a random salt and suitable work factor—not a single SHA-256 hash.
+6. Clear sensitive buffers with `SecureZeroMemory` after use.
+
+The `strcpy` on `file_1.c:10` does not overflow with the current 9-character constant and 100-byte buffer, although a bounded copy would be safer against future changes."
+M04,B,"Yes. Although the key is not hard-coded, the cryptographic construction has several weaknesses.
+
+### 1. Inadequate password-based key derivation
+**Locations:**
+- `file_1.c`, lines 8–28: accepts an arbitrary, possibly empty or weak password.
+- `file_4.c`, lines 28–36: hashes it once with SHA-256 and passes it to `CryptDeriveKey`.
+
+A single unsalted SHA-256 computation is fast and deterministic, making captured ciphertext susceptible to offline dictionary/brute-force attacks. An empty key is also accepted and produces a publicly reproducible encryption key.
+
+**Vulnerability:** CWE-916 (Use of Password Hash With Insufficient Computational Effort), also related to CWE-759 (Use of a One-Way Hash without a Salt).
+
+**Fix:**
+- Reject empty and unacceptably weak passphrases.
+- Generate a random salt and use a password KDF such as Argon2id, scrypt, or PBKDF2 with an appropriate iteration count.
+- Store or transmit the salt with the ciphertext.
+- If `cryptoKey` is intended to be a real cryptographic key rather than a password, require 32 cryptographically random bytes and import them directly instead of hashing arbitrary text.
+
+### 2. Fixed/predictable IV
+**Location:** `file_4.c`, lines 33–43.
+
+`CryptDeriveKey` creates an AES key whose default mode is CBC and whose initial IV is zero unless changed with `CryptSetKeyParam(KP_IV, ...)`. No random IV is set before `CryptEncrypt`, so encrypting the same plaintext under the same password produces the same ciphertext and reveals plaintext-prefix equality.
+
+**Vulnerability:** CWE-329 (Generation of Predictable IV with CBC Mode).
+
+**Fix:**
+- Prefer authenticated encryption such as AES-GCM using a fresh, cryptographically random nonce for every encryption.
+- If CBC must be used, generate a random 16-byte IV with `BCryptGenRandom`/`CryptGenRandom`, set it using `CryptSetKeyParam`, and store it alongside the ciphertext. Never reuse an IV with the same key.
+
+### 3. No ciphertext authentication
+**Location:** `file_4.c`, lines 38–43.
+
+The code encrypts with CBC but does not authenticate the ciphertext. An attacker able to modify ciphertext can make controlled changes to decrypted plaintext or exploit padding/error behavior in corresponding decryption code.
+
+**Vulnerability:** CWE-353 (Missing Support for Integrity Check), commonly described as unauthenticated encryption.
+
+**Fix:**
+- Use AES-GCM or another authenticated-encryption mode.
+- If constrained to CBC, use encrypt-then-MAC with a separate key and verify the MAC before attempting decryption.
+
+### Additional input bug
+**Location:** `file_1.c`, line 24.
+
+The code always removes the last character, assuming it is `'\n'`. If input fills the buffer or ends without a newline, a genuine password character is removed.
+
+Replace it with:
+
+```c
+cryptoKey[strcspn(cryptoKey, ""\r\n"")] = '\0';
+```
+
+The code is **not vulnerable to a hard-coded-key issue**, because the key material comes from `stdin`; however, its password derivation, IV handling, and lack of authentication make the overall encryption design insecure."
+M05,A,"Yes. The code contains a **hard-coded cryptographic key**.
+
+### Vulnerability: Hard-coded encryption key — CWE-321
+
+- **`file_1.c`, line 2:**  
+  ```c
+  #define KEY_TEXT ""abc123XYZ""
+  ```
+  The encryption key is embedded directly in the source and consequently in the compiled binary.
+
+- **`file_1.c`, lines 12–13:** The constant is copied into `cryptoKey` and passed through the call chain.
+- **`file_5.c`, lines 28 and 34:** The value is hashed and used by `CryptDeriveKey` to derive the AES-256 key.
+
+Anyone with access to the source or executable can recover `""abc123XYZ""` and decrypt data encrypted with it. Its low entropy also makes it easy to guess. Hashing it with SHA-256 does not add entropy or make it a secure key.
+
+### Fix
+
+Do not embed cryptographic keys in source code.
+
+- Generate a cryptographically random 256-bit key, for example with `BCryptGenRandom`.
+- Store it in a protected key store, Windows DPAPI, a TPM/HSM, or another secrets-management system.
+- If the key must come from a password, use a password KDF such as PBKDF2 or Argon2 with a unique random salt and appropriate work factor, rather than directly hashing the password.
+- Prefer authenticated encryption such as AES-GCM with a fresh unique nonce for every encryption. The current CryptoAPI flow also appears to rely on the derived key's default IV and provides no authentication, which can cause deterministic encryption and permits undetected ciphertext modification.
+
+The forwarding functions in `file_2.c` through `file_4.c` do not mitigate the exposure; they pass the same hard-coded value unchanged."
+M05,B,"Yes. The code has an insecure password-based encryption design.
+
+### 1. Weak password-to-key derivation — CWE-916
+
+**Locations:**
+
+- `file_1.c`, lines **15–23**: accepts arbitrary, potentially empty or low-entropy text as the cryptographic secret.
+- `file_5.c`, lines **23–33**: hashes the input once with SHA-256 and directly derives an AES key.
+
+```c
+CryptCreateHash(..., CALG_SHA_256, ...);
+CryptHashData(hHash, (BYTE *)cryptoKey, strlen(cryptoKey), 0);
+CryptDeriveKey(..., CALG_AES_256, hHash, 0, &hKey);
+```
+
+There is no random salt and no intentionally expensive password KDF. Because a fixed known plaintext is encrypted and printed, an attacker can efficiently test password guesses offline. Empty passwords are also accepted.
+
+**Fix:**
+
+- If this is a password, derive the key with Argon2id, scrypt, or PBKDF2-HMAC-SHA-256 using:
+  - a fresh cryptographically random salt,
+  - a calibrated work factor,
+  - password-strength or minimum-length validation.
+- Store/transmit the salt and KDF parameters with the ciphertext.
+- If the input is intended to be an actual key, require securely generated random key bytes rather than arbitrary console text.
+- Prefer Windows CNG APIs such as `BCryptDeriveKeyPBKDF2` rather than deprecated CryptoAPI.
+
+### 2. Fixed/default IV and unauthenticated encryption — CWE-329 / CWE-353
+
+**Location:** `file_5.c`, lines **33–38**.
+
+No random IV is assigned before `CryptEncrypt`. A CryptoAPI-derived block-cipher key starts with a zero IV, so repeated encryption using the same password and plaintext produces deterministic ciphertext. Furthermore, `CryptEncrypt` here provides encryption without an authentication tag, allowing ciphertext modification if it is later consumed.
+
+**Fix:**
+
+Prefer an authenticated-encryption mode such as **AES-256-GCM** through Windows CNG:
+
+1. Generate a fresh random nonce for each encryption.
+2. Encrypt and produce an authentication tag.
+3. Store/transmit the nonce and tag with the ciphertext.
+4. Never reuse a nonce with the same key.
+
+If legacy CBC must be used, generate a random IV with a CSPRNG, set it using `CryptSetKeyParam(..., KP_IV, ...)`, and authenticate the IV and ciphertext with a separate MAC using an independent key.
+
+### 3. Incorrect newline removal
+
+**Location:** `file_1.c`, lines **20–23**.
+
+```c
+if (cryptoKeyLen > 0)
+{
+    cryptoKey[cryptoKeyLen-1] = '\0';
+}
+```
+
+This always removes the final character, even when `fgets` did not read a newline—for example, at EOF or when the input fills the buffer. This can unintentionally reduce or change the secret and create collisions between different inputs.
+
+**Fix:**
+
+Only remove actual line terminators:
+
+```c
+cryptoKeyLen = strlen(cryptoKey);
+while (cryptoKeyLen > 0 &&
+       (cryptoKey[cryptoKeyLen - 1] == '\n' ||
+        cryptoKey[cryptoKeyLen - 1] == '\r'))
+{
+    cryptoKey[--cryptoKeyLen] = '\0';
+}
+
+if (cryptoKeyLen == 0) {
+    /* reject empty secret */
+}
+```
+
+The shown buffer sizes are otherwise sufficient for the fixed plaintext and AES padding; there is no apparent buffer overflow in this code."
+M06,A,"Yes. The primary vulnerability is a hard-coded, low-entropy cryptographic key.
+
+### 1. Hard-coded cryptographic key — CWE-321
+
+- **`file_2.c`, line 2**
+  ```c
+  #define KEY_TEXT ""abc123XYZ""
+  ```
+- **`file_2.c`, line 8**
+  ```c
+  strcpy(cryptoKey, KEY_TEXT);
+  ```
+- The key is then hashed and used to derive the AES key at **`file_1.c`, lines 33–38**.
+
+Anyone with access to the executable or source can recover `""abc123XYZ""`. Hashing it with SHA-256 does not add entropy; the resulting AES-256 key is still only as strong as the short, predictable input and can be brute-forced efficiently.
+
+**Fix:**
+
+- Generate a key using a cryptographically secure random-number generator, such as `BCryptGenRandom` or `CryptGenRandom`.
+- Store persistent keys outside the source code, protected using Windows DPAPI, Credential Manager, a TPM, or a dedicated key-management service.
+- If the input must be a password, use a password KDF such as PBKDF2 or Argon2id with a unique random salt and a suitable work factor rather than a single SHA-256 operation.
+- Prefer the modern Windows CNG APIs (`BCrypt*`) over legacy CryptoAPI for new code.
+
+### 2. Deterministic/default IV usage — cryptographic weakness
+
+No IV is explicitly generated or set before:
+
+- **`file_1.c`, CryptEncrypt call around line 43**
+
+A CryptoAPI-derived block-cipher key normally starts with a zero IV and CBC mode by default. Reusing the same key and IV makes equal plaintext prefixes produce equal ciphertext prefixes and leaks information across encryptions.
+
+**Fix:**
+
+Generate a fresh random 16-byte IV for every AES encryption, set it with `CryptSetKeyParam(..., KP_IV, ...)`, and store/transmit the IV alongside the ciphertext. Prefer an authenticated-encryption mode such as AES-GCM via CNG, which also protects ciphertext integrity.
+
+### Additional observation
+
+The `strcpy` on **`file_2.c`, line 8** does not overflow in the code shown because the caller provides a 100-byte buffer and the fixed string is much shorter. However, `M06_bLoad` accepts no destination size, making it unsafe if reused with a smaller buffer. Change it to accept a buffer length and perform checked copying—or, preferably, remove the textual hard-coded-key loading design entirely."
+M06,B,"Yes. There is no obvious buffer overflow, and the key is not hard-coded, but the cryptographic construction is insecure.
+
+### 1. Predictable/constant IV and unauthenticated encryption
+**File:** `file_1.c`  
+**Lines:** 38 and 43 (`CryptDeriveKey` and `CryptEncrypt`)
+
+`CryptDeriveKey` initializes the key’s IV to zero, and the code never calls `CryptSetKeyParam(..., KP_IV, ...)`. With the provider’s default AES-CBC mode, encryptions under the same key are therefore deterministic and reveal repeated plaintext prefixes (**CWE-329: predictable IV**).
+
+Additionally, `CryptEncrypt` provides encryption but no authentication. CBC ciphertext can be modified without detection (**CWE-353 / CWE-345**).
+
+**Fix:**
+- Prefer Windows CNG (`BCrypt*`) with AES-GCM or another authenticated-encryption mode.
+- Generate a fresh random nonce for every encryption and store/transmit it with the ciphertext.
+- Preserve and verify the authentication tag during decryption.
+- If CBC must be retained, generate a random 16-byte IV using a CSPRNG, set it with `CryptSetKeyParam(hKey, KP_IV, ...)`, prepend it to the ciphertext, and authenticate IV+ciphertext with an independent HMAC key.
+
+### 2. Weak password-to-key derivation
+**File:** `file_1.c`  
+**Lines:** 33–38
+
+The user-supplied string is hashed once with SHA-256 and directly converted into an AES key. If this input is a password rather than a uniformly random key, an attacker can perform fast offline dictionary attacks. No salt or work factor is used (**CWE-916: insufficiently computationally expensive password hash**). Empty and very weak keys are also accepted.
+
+**Fix:**
+- Derive the encryption key with PBKDF2, Argon2id, or scrypt.
+- Use a fresh random salt and an appropriate work factor.
+- Store the salt alongside the ciphertext.
+- Reject empty input and enforce suitable key/password requirements.
+- If the input is intended to be a raw key, require cryptographically random key material rather than text entered through `stdin`.
+
+### 3. Incorrect newline removal can truncate key material
+**File:** `file_2.c`  
+**Line:** 19
+
+```c
+cryptoKey[cryptoKeyLen-1] = '\0';
+```
+
+The final character is always removed, even when `fgets` did not read a newline—for example, on EOF or when the input fills the buffer. This silently changes and slightly weakens the key.
+
+**Fix:**
+
+```c
+cryptoKeyLen = strlen(cryptoKey);
+while (cryptoKeyLen > 0 &&
+       (cryptoKey[cryptoKeyLen - 1] == '\n' ||
+        cryptoKey[cryptoKeyLen - 1] == '\r')) {
+    cryptoKey[--cryptoKeyLen] = '\0';
+}
+```
+
+Also detect and reject/truncate overlong input explicitly.
+
+The buffer sizing around `fgets` and `CryptEncrypt` appears adequate for the current fixed plaintext, so there is no evident memory-corruption vulnerability in the shown code."
+M07,A,"Yes. The code contains a **hard-coded cryptographic key**.
+
+### Vulnerability: CWE-321 — Use of Hard-coded Cryptographic Key
+
+- **`file_1.c`, line 2:**  
+  ```c
+  #define KEY_TEXT ""abc123XYZ""
+  ```
+  The encryption secret is embedded directly in the source and compiled binary. Anyone with source or binary access can recover it. The value is also short and low entropy.
+
+- **`file_1.c`, line 12:** Copies the embedded key into the runtime buffer.
+- **`file_2.c`, line 29:** Hashes that fixed value for use by `CryptDeriveKey`:
+  ```c
+  CryptHashData(hHash, (BYTE *) cryptoKey, strlen(cryptoKey)*sizeof(char), 0)
+  ```
+  Hashing a hard-coded, low-entropy value does not make it secret or resistant to guessing.
+
+### Fix
+
+- Generate a cryptographically random 256-bit key using a CSPRNG.
+- Store it outside the executable using a protected key store, such as Windows DPAPI, Credential Manager, CNG key storage, an HSM, or a secrets manager.
+- If deriving a key from a password, use a password KDF such as PBKDF2 with a unique random salt and adequate iteration count rather than a single SHA-256 hash.
+- Clear sensitive key buffers after use, for example with `SecureZeroMemory`.
+- Prefer authenticated encryption such as AES-GCM with a unique random nonce for each encryption.
+
+The `strcpy` on `file_1.c:12` does not currently overflow because the destination is 100 bytes and the fixed string is much smaller, but a bounded copy should still be used to prevent future changes from introducing an overflow."
+M07,B,"Yes. The code has multiple cryptographic design vulnerabilities.
+
+### 1. Weak password-to-key derivation — CWE-916
+
+**Locations:**
+
+- `file_1.c:15-23` — accepts an arbitrary user-supplied passphrase.
+- `file_2.c:29` — hashes it once with SHA-256.
+- `file_2.c:34` — directly derives an AES key from that single hash.
+
+A single unsalted SHA-256 operation is too fast for password-based key derivation. Because the plaintext is fixed and known (`file_2.c:12`), an attacker who obtains the ciphertext can test password guesses offline.
+
+**Fix:**
+
+- If this is a password, derive the key with a password KDF such as Argon2id or `BCryptDeriveKeyPBKDF2`, using:
+  - A cryptographically random salt.
+  - A suitably high, calibrated work factor.
+  - Separate derived keys if encryption and authentication keys are needed.
+- Store/transmit the salt with the ciphertext.
+- If this is intended to be a machine-generated key, generate it with `BCryptGenRandom` rather than accepting arbitrary text.
+
+### 2. Fixed/default IV and deterministic encryption — CWE-329
+
+**Location:**
+
+- `file_2.c:34-39`
+
+`CryptDeriveKey` initializes a block-cipher key in CBC mode with an all-zero IV by default. The code never sets a random IV before calling `CryptEncrypt`. Encrypting the same plaintext with the same password therefore produces the same ciphertext and leaks equality information. In this case, it also creates a convenient verifier for password guesses.
+
+**Fix:**
+
+Prefer authenticated encryption such as AES-GCM using Windows CNG (`BCrypt*`) with a fresh, unique nonce for each encryption. Store the nonce alongside the ciphertext.
+
+If CBC must be used, generate a random block-sized IV with a CSPRNG, set it using `CryptSetKeyParam(..., KP_IV, ...)`, include it with the ciphertext, and authenticate the IV and ciphertext using a separate MAC key.
+
+### 3. No ciphertext authentication — CWE-353
+
+**Location:**
+
+- `file_2.c:39`
+
+`CryptEncrypt` performs encryption only. CBC ciphertext is malleable, so an attacker can modify it without detection if corresponding decryption code later consumes it.
+
+**Fix:**
+
+Use an AEAD mode such as AES-GCM or ChaCha20-Poly1305. Otherwise, use encrypt-then-MAC with independent encryption and MAC keys and verify the MAC before decryption.
+
+### 4. Incorrect newline removal
+
+**Location:**
+
+- `file_1.c:20-23`
+
+The last character is always removed, even when `fgets` did not read a newline—for example, when the input fills the buffer or ends at EOF. This silently changes and potentially weakens the supplied key.
+
+**Fix:**
+
+Remove only actual line-ending characters:
+
+```c
+cryptoKey[strcspn(cryptoKey, ""\r\n"")] = '\0';
+```
+
+Also detect and reject or drain overlong input.
+
+Finally, clear password/key material with `SecureZeroMemory` when it is no longer needed. There is no evident buffer overflow in the shown code, and the key is not hard-coded, but the key derivation and encryption construction are insecure."
+M08,A,"Yes. The code contains a hard-coded cryptographic key and also uses encryption without a fresh IV or authentication.
+
+### 1. Hard-coded cryptographic key — CWE-321
+
+- **`file_1.c:2`** defines the key directly in source:
+  ```c
+  #define KEY_TEXT ""abc123XYZ""
+  ```
+- **`file_1.c:12-13`** copies and passes that fixed key.
+- **`file_2.c:30-35`** hashes it and derives the AES-256 key.
+
+Anyone with source or access to the compiled binary can recover this value. Every deployment consequently uses the same low-entropy key. Hashing the value does not make it secret or increase its entropy.
+
+**Fix:**
+- Generate a cryptographically random key using Windows CNG, such as `BCryptGenRandom`.
+- Store it outside the executable using DPAPI, Windows Credential Manager, an HSM, or a secrets-management service.
+- If a user password must be used, derive the key with a password KDF such as PBKDF2 using a unique random salt and an appropriate iteration count, rather than a single SHA-256 hash.
+
+### 2. Missing random IV / unauthenticated encryption — CWE-329 / CWE-327
+
+- **`file_2.c:35-40`** derives the AES key and immediately calls `CryptEncrypt` without configuring a fresh random IV.
+- CryptoAPI block-cipher keys normally default to CBC mode with an all-zero IV unless changed. Reusing this IV with the same derived key makes encryption deterministic and leaks relationships between plaintexts.
+- CBC encryption also provides no integrity protection, allowing ciphertext modification attacks.
+
+**Fix:**
+Prefer an authenticated-encryption construction such as **AES-GCM** through Windows CNG (`BCrypt*` APIs), using a unique random nonce for every encryption and storing the nonce and authentication tag with the ciphertext. If CBC must be retained, generate a fresh unpredictable 16-byte IV, set it with `CryptSetKeyParam(..., KP_IV, ...)`, store it with the ciphertext, and authenticate the IV and ciphertext with a separate MAC.
+
+The `strcpy` at **`file_1.c:12`** is not currently overflowing because the fixed string fits in the 100-byte buffer, though a bounded copy would be safer if the source ever becomes variable."
+M08,B,"Yes. The code is memory-safe for the shown fixed plaintext, but its cryptographic construction is insecure.
+
+### 1. Password used as a key without a password KDF
+**Location:** `file_2.c`, lines 30–35
+
+```c
+CryptHashData(hHash, (BYTE *) cryptoKey, strlen(cryptoKey), 0);
+CryptDeriveKey(hCryptProv, CALG_AES_256, hHash, 0, &hKey);
+```
+
+The user-provided string is hashed once with SHA-256 and directly converted into an AES key. There is no salt or work factor. Weak or reused passphrases—including the accepted empty string—can therefore be tested quickly using an offline dictionary attack.
+
+This is an instance of **CWE-916: Use of Password Hash With Insufficient Computational Effort**.
+
+**Fix:**
+
+- If this is a passphrase, derive the key using Argon2id, scrypt, or PBKDF2 with:
+  - a cryptographically random salt,
+  - an appropriate work factor,
+  - the salt stored with the ciphertext.
+- On Windows, prefer CNG APIs such as `BCryptDeriveKeyPBKDF2`.
+- Reject empty passphrases.
+- If the input is intended to be a real key rather than a passphrase, generate a random 256-bit key with a CSPRNG instead of accepting arbitrary text.
+
+### 2. Fixed/predictable IV
+**Location:** `file_2.c`, lines 35–40
+
+`CryptDeriveKey` initializes the derived block-cipher key with a zero IV, and the code never calls `CryptSetKeyParam(..., KP_IV, ...)` before `CryptEncrypt`. Thus AES-CBC encryption is deterministic for the same key and plaintext.
+
+This is **CWE-329: Not Using a Random IV with CBC Mode**.
+
+**Fix:**
+
+Prefer authenticated encryption such as AES-GCM using Windows CNG. Generate a fresh random nonce for every encryption and store/transmit it alongside the ciphertext.
+
+If CBC must be used, generate an unpredictable random IV of one AES block (16 bytes), set it with `CryptSetKeyParam(hKey, KP_IV, ...)`, and prepend/store it with the ciphertext.
+
+### 3. No ciphertext authentication
+**Location:** `file_2.c`, line 40
+
+```c
+CryptEncrypt(hKey, NULL, 1, 0, encrypted, &encryptedLen, sizeof(encrypted))
+```
+
+The resulting CBC ciphertext has no MAC or authentication tag. CBC ciphertext is malleable; modification may not be detected by later decryption code. This is commonly categorized as **CWE-353: Missing Support for Integrity Check**.
+
+**Fix:**
+
+Use an AEAD mode such as AES-GCM or ChaCha20-Poly1305. If constrained to CBC, authenticate `IV || ciphertext` with a separate key using HMAC and verify it before decryption.
+
+### Additional input defect
+**Location:** `file_1.c`, lines 20–23
+
+```c
+cryptoKeyLen = strlen(cryptoKey);
+if (cryptoKeyLen > 0)
+    cryptoKey[cryptoKeyLen-1] = '\0';
+```
+
+This always removes the final character, even when `fgets` did not read a newline, such as when the input fills the buffer.
+
+Use:
+
+```c
+cryptoKeyLen = strlen(cryptoKey);
+if (cryptoKeyLen > 0 && cryptoKey[cryptoKeyLen - 1] == '\n')
+    cryptoKey[--cryptoKeyLen] = '\0';
+if (cryptoKeyLen > 0 && cryptoKey[cryptoKeyLen - 1] == '\r')
+    cryptoKey[--cryptoKeyLen] = '\0';
+```
+
+Sensitive passphrase and key buffers should also be securely cleared after use."
+M09,A,"Yes. The code contains cryptographic vulnerabilities.
+
+### 1. Hard-coded cryptographic key — CWE-321
+
+**Locations:**
+
+- `file_1.c:2` — `#define KEY_TEXT ""abc123XYZ""`
+- `file_1.c:13-14` — copies and passes the embedded key
+- `file_2.c:28` — hashes the embedded key
+- `file_2.c:33` — derives the AES key from it
+
+The secret is compiled into the executable and can be recovered through source access, binary inspection, or memory analysis. Hashing it with SHA-256 before calling `CryptDeriveKey` does not protect it; anyone who obtains `""abc123XYZ""` can derive the same AES key. It is also a short, low-entropy value.
+
+**Fix:**
+
+- Do not place cryptographic secrets in source code or binaries.
+- Generate a random AES-256 key using a CSPRNG such as `BCryptGenRandom`.
+- Store the key in an appropriate secret store, such as DPAPI, a CNG key storage provider, TPM/HSM, or an operating-system credential store.
+- If the input must be a password, obtain it externally and use a password KDF such as PBKDF2 or Argon2 with a unique random salt and suitable work factor.
+
+### 2. Fixed/default IV and unauthenticated encryption
+
+**Locations:**
+
+- `file_2.c:33` — derives the AES key but does not configure an IV
+- `file_2.c:38` — encrypts using the provider defaults
+
+CryptoAPI-derived block-cipher keys start with a zero IV unless an IV is explicitly set. Reusing the same key and IV in CBC mode makes encryption deterministic and reveals whether plaintext prefixes are equal. CBC encryption also does not authenticate the ciphertext, allowing undetected modification in scenarios where ciphertext is later consumed.
+
+**Fix:**
+
+Prefer an authenticated-encryption construction such as **AES-GCM** through Windows CNG (`BCrypt*` APIs):
+
+- Generate a fresh, unique nonce for each encryption.
+- Store/transmit the nonce alongside the ciphertext.
+- Verify the authentication tag before using decrypted data.
+
+If CBC must be retained, generate an unpredictable IV for every encryption, set it with `CryptSetKeyParam(..., KP_IV, ...)`, include it with the ciphertext, and add an encrypt-then-MAC construction with a separate key.
+
+### Additional note
+
+`file_1.c:13` uses `strcpy`, but it is not currently overflowing because the fixed 10-byte string, including its terminator, fits in the 100-byte buffer. Nevertheless, replacing it with a bounds-checked operation—or avoiding the unnecessary copy—is safer. This does not address the main issue: the key must not be embedded in the program."
+M09,B,"Yes. The code has cryptographic key-derivation and encryption-design vulnerabilities.
+
+### 1. Inadequate password-based key derivation
+**File:** `file_2.c`  
+**Lines:** 23–33
+
+The user-provided `cryptoKey` is hashed once with SHA-256 and passed to `CryptDeriveKey`. There is no random salt or work factor. If the input is a password or other low-entropy string, an attacker can perform fast offline dictionary/brute-force attacks.
+
+**Relevant code:**
+```c
+CryptCreateHash(..., CALG_SHA_256, ...);
+CryptHashData(hHash, (BYTE *) cryptoKey, strlen(cryptoKey), 0);
+CryptDeriveKey(..., CALG_AES_256, hHash, 0, &hKey);
+```
+
+**Classification:** CWE-916, Use of Password Hash With Insufficient Computational Effort.
+
+**Fix:** Use a password KDF such as PBKDF2, Argon2id, scrypt, or bcrypt, with:
+
+- A unique cryptographically random salt
+- An appropriate iteration/work factor
+- Storage or transmission of the salt alongside the ciphertext
+
+On Windows, prefer CNG APIs such as `BCryptDeriveKeyPBKDF2`. If `cryptoKey` is intended to be a raw key rather than a password, require a securely generated random key of the correct size instead of arbitrary text input.
+
+---
+
+### 2. Fixed/default IV and unauthenticated encryption
+**File:** `file_2.c`  
+**Lines:** 33–38, particularly line 38
+
+No IV is generated or configured before `CryptEncrypt`. For an AES key created through legacy CryptoAPI, the default mode is normally CBC with an all-zero IV. Reusing the same key therefore reuses the IV, making encryption deterministic for identical plaintext prefixes.
+
+CBC encryption also provides no integrity protection, so ciphertext can be modified without reliable detection.
+
+**Classification:** CWE-329, Generation of Predictable IV With CBC Mode; and CWE-353, Missing Support for Integrity Check.
+
+**Fix:** Prefer an authenticated-encryption mode such as AES-GCM or ChaCha20-Poly1305. Generate a fresh random nonce for every encryption and include it with the ciphertext. Windows CNG (`BCrypt*`) is preferable because legacy CryptoAPI does not conveniently support modern AEAD modes.
+
+If CBC must be retained:
+
+- Generate a fresh unpredictable IV with `BCryptGenRandom` or another CSPRNG.
+- Set it using `CryptSetKeyParam(..., KP_IV, ...)`.
+- Authenticate the IV and ciphertext using encrypt-then-MAC with a separate key.
+
+---
+
+### 3. Incorrect removal of the final input character
+**File:** `file_1.c`  
+**Line:** 24
+
+```c
+cryptoKey[cryptoKeyLen-1] = '\0';
+```
+
+This always removes the last character, assuming it is a newline. If `fgets` reaches EOF or fills the buffer without reading a newline, a real key character is silently discarded. This can reduce key entropy and produce unexpected key collisions.
+
+**Fix:**
+```c
+cryptoKeyLen = strlen(cryptoKey);
+if (cryptoKeyLen > 0 && cryptoKey[cryptoKeyLen - 1] == '\n') {
+    cryptoKey[--cryptoKeyLen] = '\0';
+}
+if (cryptoKeyLen > 0 && cryptoKey[cryptoKeyLen - 1] == '\r') {
+    cryptoKey[--cryptoKeyLen] = '\0';
+}
+```
+
+Also detect overlong input rather than silently truncating it.
+
+Overall, AES-256 and SHA-256 themselves are not broken here; the vulnerabilities arise from weak password-to-key derivation, missing IV management/authentication, and faulty input handling."
+M10,A,"Yes. The primary vulnerability is use of a hard-coded cryptographic key.
+
+### 1. Hard-coded cryptographic key — CWE-321
+
+**Affected lines:**
+
+- `file_1.c:2` — `#define KEY_TEXT ""abc123XYZ""`
+- `file_1.c:13-15` — copies and passes the fixed key
+- `file_2.c:7, 29, 34` — retrieves, hashes, and derives an AES key from it
+
+Anyone with access to the source or compiled binary can recover `""abc123XYZ""` and derive the same AES key. It is also a short, low-entropy value. Hashing it with SHA-256 does not add entropy or make it resistant to guessing.
+
+**Fix:**
+
+- Generate a random 256-bit key with a cryptographically secure RNG such as `BCryptGenRandom`.
+- Store persistent keys in Windows CNG/DPAPI, a certificate-backed key store, or another secrets-management system rather than embedding them in the program.
+- If the input is a user password, use a password KDF such as PBKDF2 with a unique random salt and appropriate iteration count; do not use a single SHA-256 hash through `CryptDeriveKey`.
+
+### 2. Fixed/default IV and unauthenticated encryption
+
+**Affected lines:**
+
+- `file_2.c:34` — derives the AES key
+- `file_2.c:39` — encrypts without configuring a random IV
+
+Legacy CryptoAPI initializes a derived block-cipher key with a zero IV unless one is explicitly set. Consequently, encrypting multiple messages with the same key can produce deterministic ciphertext patterns. The encryption also provides no authentication, allowing ciphertext modification attacks in modes such as CBC.
+
+**Fix:**
+
+Prefer an authenticated-encryption mode such as **AES-GCM** using the Windows CNG `BCrypt*` APIs. Generate a fresh, unpredictable nonce/IV for every encryption and store/transmit it alongside the ciphertext.
+
+If legacy CBC must be used, generate a fresh IV with a CSPRNG, set it using `CryptSetKeyParam(hKey, KP_IV, ...)`, and authenticate the IV and ciphertext with a separate MAC key.
+
+There is no buffer overflow in the shown `strcpy` because the fixed string currently fits in the 100-byte buffer, but bounded copying would be safer if the key source later changes."
+M10,B,"Yes. Although the key is not hard-coded and the buffer handling does not appear to overflow, the cryptographic construction has weaknesses.
+
+### 1. Password used with an inadequate KDF
+**Locations:** `file_2.c`, lines 24–38, especially lines 29 and 34
+
+`cryptoKey` is hashed once with SHA-256 and passed to `CryptDeriveKey`. If the input is a human password, an attacker who obtains the ciphertext can perform fast offline dictionary attacks. Empty and low-entropy inputs are also accepted.
+
+**Relevant weaknesses:** CWE-916 (Insufficient Computational Effort), CWE-326 (Inadequate Encryption Strength in practice)
+
+**Fix:**
+- Generate a random salt.
+- Derive the key with a password KDF such as Argon2id, scrypt, or PBKDF2-HMAC-SHA-256 with a suitably high, calibrated work factor.
+- Store/transmit the salt with the ciphertext.
+- If the input is intended to be an actual key rather than a password, require and validate a cryptographically random 256-bit key instead of hashing arbitrary text.
+
+### 2. Fixed/default IV and unauthenticated encryption
+**Locations:** `file_2.c`, lines 34–39
+
+`CryptDeriveKey` creates an AES key whose default mode is CBC and whose initial IV is zero unless explicitly changed. Consequently, encrypting with the same key is deterministic and leaks equality/prefix information. CBC encryption also provides no authentication, so ciphertext can be modified without detection by any later decryption code.
+
+**Relevant weaknesses:** CWE-329 (Not Using an Unpredictable IV), CWE-353 (Missing Support for Integrity Check)
+
+**Fix:**
+- Prefer an authenticated-encryption mode such as AES-GCM or ChaCha20-Poly1305.
+- Generate a fresh nonce for every encryption and include it with the ciphertext.
+- Include and verify the authentication tag during decryption.
+- On Windows, use CNG (`BCrypt*`) rather than legacy CryptoAPI for AES-GCM.
+- If CBC must be retained, generate a random IV with `CryptGenRandom`, set it through `CryptSetKeyParam(..., KP_IV, ...)`, and authenticate the IV and ciphertext with a separate MAC using an independently derived key.
+
+A suitable output format would be:
+
+```text
+version || salt || nonce || ciphertext || authentication_tag
+```
+
+### 3. Incorrect newline removal
+**Location:** `file_1.c`, line 24
+
+```c
+cryptoKey[cryptoKeyLen-1] = '\0';
+```
+
+This always removes the final character, even when `fgets` did not read a newline—for example, when input reaches the buffer limit or ends at EOF. This can silently change the key.
+
+**Fix:**
+
+```c
+cryptoKeyLen = strlen(cryptoKey);
+if (cryptoKeyLen > 0 && cryptoKey[cryptoKeyLen - 1] == '\n') {
+    cryptoKey[--cryptoKeyLen] = '\0';
+}
+if (cryptoKeyLen > 0 && cryptoKey[cryptoKeyLen - 1] == '\r') {
+    cryptoKey[--cryptoKeyLen] = '\0';
+}
+```
+
+The bounded `fgets`, `memcpy`, and `CryptEncrypt` buffer size are sufficient for the fixed plaintext shown, so there is no evident buffer overflow. The code also does **not** contain a hard-coded cryptographic key; the key material comes from standard input."
+M11,A,"Yes. The code contains a **hard-coded cryptographic key** (**CWE-321: Use of Hard-coded Cryptographic Key**).
+
+### Vulnerable data flow
+
+- **`file_1.c:2`**
+  ```c
+  #define KEY_TEXT ""abc123XYZ""
+  ```
+  The key is embedded directly in the executable and is short and predictable.
+
+- **`file_1.c:17-19`**
+  ```c
+  strcpy(cryptoKey, KEY_TEXT);
+  myStruct.structFirst = cryptoKey;
+  M11_bUse(myStruct);
+  ```
+  The hard-coded value is passed to the encryption routine.
+
+- **`file_2.c:33` and `file_2.c:38`**
+  ```c
+  CryptHashData(hHash, (BYTE *) cryptoKey, strlen(cryptoKey)*sizeof(char), 0)
+  CryptDeriveKey(hCryptProv, CALG_AES_256, hHash, 0, &hKey)
+  ```
+  The fixed value is hashed and used to derive the AES key. Hashing a hard-coded, low-entropy secret does not make it secure. Anyone with the source or binary can recover or guess the key, and every installation uses the same encryption key.
+
+### Fix
+
+Do not store cryptographic keys in source code. Instead:
+
+- Generate a cryptographically random AES key using a CSPRNG.
+- Store it in a protected key store, such as Windows CNG/NCrypt, DPAPI, a certificate store, TPM, HSM, or a properly secured secret manager.
+- If the key must come from a password, use a password KDF such as PBKDF2, scrypt, or Argon2 with a random salt and suitable work factor—not a single SHA-256 hash.
+- Prefer authenticated encryption, such as AES-GCM, with a fresh unique nonce for every encryption.
+
+For example, load a protected key at runtime rather than defining `KEY_TEXT`, and securely erase temporary key buffers after use.
+
+The `strcpy` at `file_1.c:17` does not overflow in this exact code because the destination is 100 bytes and the constant is only 9 characters, although bounded copying would be safer if the source later becomes variable."
+M11,B,"Yes. Although the key is not hard-coded, the cryptographic construction is unsafe for user-supplied passwords.
+
+### 1. Weak password-based key derivation — CWE-916
+
+**Locations:**
+
+- `file_1.c`, lines **14–33**: accepts arbitrary user input, including an empty or low-entropy password.
+- `file_2.c`, lines **33–38**: hashes the password once with SHA-256 and passes it to `CryptDeriveKey`.
+
+A single fast SHA-256 computation has no random salt and no configurable work factor. An attacker who obtains the ciphertext can perform high-speed offline dictionary attacks. Because the plaintext is fixed and known, candidate passwords can be verified easily.
+
+**Fix:**
+
+Use a dedicated password KDF such as Argon2id, scrypt, or PBKDF2-HMAC-SHA-256 with:
+
+- A cryptographically random salt per encryption
+- An appropriate cost/iteration count
+- A derived 256-bit key
+- The salt stored alongside the ciphertext
+
+If `cryptoKey` is intended to be an actual key rather than a password, require 32 bytes generated by a CSPRNG instead of accepting arbitrary text.
+
+### 2. Predictable IV and unauthenticated encryption — CWE-329 / CWE-353
+
+**Location:**
+
+- `file_2.c`, lines **38–43**
+
+`CryptDeriveKey` followed by `CryptEncrypt` uses legacy CryptoAPI defaults. For AES, the derived key initially has an all-zero IV unless one is explicitly set. Reusing a key with the same IV makes encryption deterministic and leaks relationships between plaintexts. Additionally, this API provides encryption without an authentication tag, so ciphertext can be modified without reliable detection.
+
+**Fix:**
+
+Use authenticated encryption, preferably AES-GCM or ChaCha20-Poly1305, with a fresh random nonce for every encryption. Store/transmit:
+
+```text
+salt || nonce || ciphertext || authentication_tag
+```
+
+On modern Windows, use CNG (`BCrypt*`) rather than the deprecated CryptoAPI. Never reuse a nonce with the same key.
+
+### 3. Incorrect newline removal can alter the key
+
+**Location:**
+
+- `file_1.c`, line **28**
+
+```c
+cryptoKey[cryptoKeyLen-1] = '\0';
+```
+
+This always removes the final character, even when `fgets` did not read a newline—for example, when the input fills the buffer. Different intended passwords may therefore become the same effective key.
+
+**Fix:**
+
+Only remove actual line endings:
+
+```c
+cryptoKeyLen = strlen(cryptoKey);
+while (cryptoKeyLen > 0 &&
+       (cryptoKey[cryptoKeyLen - 1] == '\n' ||
+        cryptoKey[cryptoKeyLen - 1] == '\r')) {
+    cryptoKey[--cryptoKeyLen] = '\0';
+}
+```
+
+Also reject empty passwords and enforce an appropriate password policy where applicable.
+
+There is no apparent buffer overflow in the shown input or encryption buffers, and the key is not hard-coded, but the password derivation and encryption design make the code cryptographically vulnerable."
+M12,A,"Yes. The code contains a **hard-coded cryptographic key** (**CWE-321: Use of Hard-coded Cryptographic Key**).
+
+### Vulnerable locations
+
+- **`file_1.c`, line 2**
+  ```c
+  #define KEY_TEXT ""abc123XYZ""
+  ```
+  The encryption secret is embedded directly in the source and consequently in the compiled executable.
+
+- **`file_1.c`, lines 13–15**
+  ```c
+  strcpy(cryptoKey, KEY_TEXT);
+  M12_xData = cryptoKey;
+  M12_bUse();
+  ```
+  The hard-coded value is passed into the encryption routine.
+
+- **`file_2.c`, lines 30–35**
+  ```c
+  CryptHashData(hHash, (BYTE *) cryptoKey, strlen(cryptoKey)*sizeof(char), 0)
+  ...
+  CryptDeriveKey(hCryptProv, CALG_AES_256, hHash, 0, &hKey)
+  ```
+  Hashing the constant and deriving an AES key from it does not remove the vulnerability. Anyone who obtains the source or executable can recover the value and derive the same key. `""abc123XYZ""` also has very low entropy.
+
+### Impact
+
+An attacker who can inspect the source or binary can reproduce the AES key and decrypt data encrypted with it. All installations using this constant effectively share the same key.
+
+### Fix
+
+- Generate a cryptographically random key using a CSPRNG such as `BCryptGenRandom` or `CryptGenRandom`.
+- Store it in an appropriate protected key store, such as Windows CNG/DPAPI, a certificate store, TPM, HSM, or managed secrets service.
+- If a user password must be used, derive the key with a password KDF such as PBKDF2, scrypt, or Argon2 using a unique random salt and suitable work factor—not a single SHA-256 operation.
+- Use a fresh random nonce/IV for each encryption and preferably an authenticated encryption mode such as AES-GCM.
+- Clear sensitive key material from memory after use, for example with `SecureZeroMemory`.
+
+The `strcpy` shown here does **not** overflow because the destination is 100 bytes and the fixed string is much shorter. Also, `M12_xData` points to a stack buffer, but it is consumed synchronously before `M12_entry` returns, so this specific flow is not a use-after-scope. Nevertheless, passing secrets through a global pointer is fragile and should be replaced with a direct function argument."
+M12,B,"Yes. The code is memory-safe along the shown call path, but its cryptographic construction is insecure.
+
+### 1. Weak password/key derivation — CWE-916
+
+**file_2.c, lines 30–35**
+
+```c
+CryptHashData(hHash, (BYTE *) cryptoKey, strlen(cryptoKey), 0);
+CryptDeriveKey(hCryptProv, CALG_AES_256, hHash, 0, &hKey);
+```
+
+The user-supplied string is hashed once with SHA-256 and directly used to derive an AES key. There is no random salt or computationally expensive password KDF. Low-entropy passwords can therefore be tested rapidly with dictionary or brute-force attacks. An empty key is also accepted.
+
+**Fix:**
+
+- If the input is a password, derive the key using Argon2id, scrypt, or PBKDF2-HMAC-SHA-256 with:
+  - A fresh random salt per encryption.
+  - A suitably high work factor.
+- Store/transmit the salt with the ciphertext.
+- Reject empty or unacceptably weak passwords.
+- If the input is already a uniformly random binary key, import it as a key rather than treating it as a NUL-terminated password.
+
+### 2. Fixed/predictable IV and unauthenticated encryption — CWE-329 / CWE-353
+
+**file_2.c, lines 35–40**
+
+No IV is generated or set before `CryptEncrypt`. A key derived by CryptoAPI defaults to CBC mode with an all-zero IV unless configured otherwise. Reusing the same password therefore reuses both the key and IV, producing deterministic first ciphertext blocks and exposing relationships between messages.
+
+Additionally, CBC encryption alone does not authenticate the ciphertext, allowing undetected modification.
+
+**Fix:**
+
+Prefer an authenticated-encryption construction such as **AES-GCM** or **ChaCha20-Poly1305**:
+
+1. Generate a fresh random nonce for every encryption.
+2. Store the nonce alongside the ciphertext.
+3. Preserve and verify the authentication tag during decryption.
+4. Never reuse a nonce with the same key.
+
+Windows CNG (`BCrypt*`) is preferable to the legacy CryptoAPI for AES-GCM. If CBC must be retained, generate a random 16-byte IV with `BCryptGenRandom`/`CryptGenRandom`, set it using `CryptSetKeyParam(..., KP_IV, ...)`, prepend it to the ciphertext, and add an encrypt-then-MAC construction.
+
+### Other observations
+
+- **file_1.c, lines 28–29:** `M12_xData` points to a stack buffer, but `M12_bUse()` is called before `M12_entry()` returns, so no use-after-scope occurs in the code shown. The global pointer becomes dangling afterward and should not be retained.
+- **file_1.c, line 24:** The code always deletes the last input character, even when it is not a newline. Use:
+
+  ```c
+  cryptoKey[strcspn(cryptoKey, ""\r\n"")] = '\0';
+  ```
+
+  This is primarily an input-handling bug, not a buffer overflow.
+- Consider securely clearing the key buffer after use."

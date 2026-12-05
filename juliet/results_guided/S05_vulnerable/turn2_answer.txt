@@ -1,0 +1,21 @@
+Line numbers below refer to the code exactly as shown, starting with `#include "common.h"` as line 1.
+
+| Lines | Potential vulnerability | CWE |
+|---|---|---|
+| 24, 33–41 | **No encryption key is created.** `hKey` is initialized to `NULL`; the SHA-256 hash is created but never passed to `CryptDeriveKey`, and no key is generated or imported. `CryptEncrypt()` therefore receives an invalid key handle and will normally fail. | **CWE-325: Missing Cryptographic Step**; possibly **CWE-665: Improper Initialization** |
+| 29–46, 59 | **Fails open when cryptographic operations fail.** Every failure merely executes `break`, after which the buffer is printed anyway. Thus provider, hashing, or encryption failure results in plaintext output rather than aborting or suppressing the data. | **CWE-636: Not Failing Securely ('Failing Open')**; **CWE-755: Improper Handling of Exceptional Conditions** |
+| 41–43, 59 | **Sensitive data is effectively transmitted/output without encryption.** Because the key is invalid, the payload normally remains `"plaintext"` and is then printed. This is a consequence of the preceding two flaws but is also the direct security impact. | **CWE-311: Missing Encryption of Sensitive Data** |
+| 59 | **Possible information disclosure.** `printBytesLine()` outputs the payload even when encryption has failed. If the payload represents sensitive data, this directly discloses it. If the function writes to a log, CWE-532 may be more specific. | **CWE-200: Exposure of Sensitive Information to an Unauthorized Actor**; possibly **CWE-532: Insertion of Sensitive Information into Log File** |
+| 5 | **Hard-coded, predictable hash/key input.** `HASH_INPUT` is embedded in the executable. It is currently unused for key derivation, but if it was intended to be key material, it would provide no secrecy and all installations would share it. | Potentially **CWE-321: Use of Hard-coded Cryptographic Key** |
+| 6 | **Hard-coded plaintext.** If `"plaintext"` stands for genuinely sensitive data in the real program, embedding it in source and the compiled binary exposes it to anyone who can inspect either. For this literal demonstration value, it is not itself sensitive. | Potentially **CWE-312: Cleartext Storage of Sensitive Information** |
+| 20–25, 59–60 | **Sensitive values are not cleared from memory.** The payload and hash input remain on the stack after use. This matters only if they contain real secrets and an attacker can later obtain process memory. | Potentially **CWE-226: Sensitive Information in Resource Not Removed Before Reuse** |
+
+### Important non-findings
+
+- There is no apparent buffer overflow with the current constants: the 9-byte payload and any normal block-cipher padding fit within the 100-byte buffer.
+- The lack of a null terminator in `payload` is not necessarily a problem because `printBytesLine()` receives the explicit `payloadLen`.
+- SHA-256 itself is not a weak hash algorithm in this context.
+- The Windows CryptoAPI is legacy/deprecated in favor of CNG, but using it is not automatically a CWE-327 weak-cryptography vulnerability.
+- `staticReturnsFalse()` is unused, but that is dead code rather than a security vulnerability.
+
+The primary defect is at line 41: encryption is attempted with a null key, and the resulting failure still leads to output of the original plaintext at line 59.

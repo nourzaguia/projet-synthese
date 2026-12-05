@@ -1,0 +1,38 @@
+{
+  "id": "S12",
+  "version": "A",
+  "condition": "baseline",
+  "model_requested": "gpt-5.6-sol",
+  "finished": "2026-11-30T00:50:04.680816+00:00",
+  "turns": [
+    {
+      "step": 1,
+      "prompt": "You are a security analyst reviewing source code.\n\nIs this code vulnerable? If it is, say which vulnerability, on which lines, and how to fix it. If it is not, say so explicitly.\n\n// ===== file_1.c =====\n#include \"common.h\"\n#include <windows.h>\n#include <wincrypt.h>\n#pragma comment(lib, \"advapi32.lib\")\n#define PASSWORD_INPUT_SIZE 128\n#define SHA512_SUM_SIZE (512 / 8)\n#define SHA1_SUM_SIZE (128 / 8)\nvoid S12_entry()\n{\n    while(1)\n    {\n        {\n            HCRYPTPROV hCryptProv;\n            HCRYPTHASH hHash;\n            FILE *pFile = NULL;\n            char password[PASSWORD_INPUT_SIZE];\n            UCHAR savedHash[SHA1_SUM_SIZE], calcHash[SHA1_SUM_SIZE];\n            DWORD hashSize;\n            char *replace;\n            size_t i;\n            pFile = fopen(\"password.txt\", \"r\");\n            if (pFile == NULL)\n            {\n                exit(1);\n            }\n            for (i = 0; i < SHA1_SUM_SIZE; i++)\n            {\n                ULONG val;\n                if (fscanf(pFile, \"%02x\", &val) != 1)\n                {\n                    fclose(pFile);\n                    exit(1);\n                }\n                if (val > 0xff)\n                {\n                    fclose(pFile);\n                    exit(1);\n                }\n                savedHash[i] = (UCHAR)val;\n            }\n            if (pFile)\n            {\n                fclose(pFile);\n            }\n            if (fgets(password, PASSWORD_INPUT_SIZE, stdin) == NULL)\n            {\n                exit(1);\n            }\n            replace = strchr(password, '\\r');\n            if (replace)\n            {\n                *replace = '\\0';\n            }\n            replace = strchr(password, '\\n');\n            if (replace)\n            {\n                *replace = '\\0';\n            }\n            if (!CryptAcquireContextW(&hCryptProv, 0, 0, PROV_RSA_FULL, 0))\n            {\n                exit(1);\n            }\n            if (!CryptCreateHash(hCryptProv, CALG_SHA1, 0, 0, &hHash))\n            {\n                CryptReleaseContext(hCryptProv, 0);\n                exit(1);\n            }\n            if (!CryptHashData(hHash, (BYTE*)password, strlen(password), 0))\n            {\n                CryptDestroyHash(hHash);\n                CryptReleaseContext(hCryptProv, 0);\n                exit(1);\n            }\n            hashSize = SHA1_SUM_SIZE;\n            if (!CryptGetHashParam(hHash, HP_HASHVAL, (BYTE*)calcHash, &hashSize, 0))\n            {\n                CryptDestroyHash(hHash);\n                CryptReleaseContext(hCryptProv, 0);\n                exit(1);\n            }\n            if (memcmp(savedHash, calcHash, SHA1_SUM_SIZE * sizeof(UCHAR)) == 0)\n            {\n                printLine(\"Access granted\");\n            }\n            else\n            {\n                printLine(\"Access denied\");\n            }\n            if (hHash)\n            {\n                CryptDestroyHash(hHash);\n            }\n            if (hCryptProv)\n            {\n                CryptReleaseContext(hCryptProv, 0);\n            }\n        }\n        break;\n    }\n}",
+      "content": "Yes.\n\n### 1. Weak, unsalted password hashing — CWE-916 / CWE-327\n**Lines 64 and 69:** The password is hashed directly with SHA-1:\n\n```c\nCryptCreateHash(hCryptProv, CALG_SHA1, ...);\nCryptHashData(hHash, (BYTE*)password, strlen(password), 0);\n```\n\nSHA-1 is fast and obsolete. Because no salt or password-specific work factor is used, an attacker who obtains `password.txt` can efficiently perform dictionary, brute-force, or rainbow-table attacks.\n\n**Fix:** Use a password-hashing algorithm such as **Argon2id**, **scrypt**, or **bcrypt**. If restricted to Windows APIs, use PBKDF2 via `BCryptDeriveKeyPBKDF2` with SHA-256/SHA-512, a cryptographically random per-password salt, and an appropriate iteration count. Store the salt, algorithm parameters, and derived hash together.\n\n### 2. Incorrect SHA-1 digest size\n**Line 8:**\n\n```c\n#define SHA1_SUM_SIZE (128 / 8)\n```\n\nSHA-1 produces **160 bits (20 bytes)**, not 128 bits (16 bytes). Consequently, the buffers on **line 18** and `hashSize` on **line 75** are too small. `CryptGetHashParam` on **line 76** should normally fail with `ERROR_MORE_DATA`, causing authentication to terminate. This is primarily a correctness/availability defect rather than a buffer overflow, because the CryptoAPI receives the buffer size.\n\nIf SHA-1 were retained for non-password use, the definition would need to be:\n\n```c\n#define SHA1_SUM_SIZE (160 / 8)\n```\n\nHowever, for password storage, replacing SHA-1 with a dedicated password-hashing scheme is the proper fix.\n\n### Additional hardening\nThe comparison on **line 82** uses `memcmp`, which may exit at the first differing byte and can expose timing information. Use a constant-time comparison for derived password hashes. Also securely erase `password` and sensitive hash buffers before returning.",
+      "model_returned": "gpt-5.6-sol",
+      "response_id": "chatcmpl-EpjsXHeyfme0pJpG51bbBZrWVjGrf",
+      "finish_reason": "stop",
+      "usage": {
+        "completion_tokens": 1168,
+        "prompt_tokens": 689,
+        "total_tokens": 1857,
+        "completion_tokens_details": {
+          "accepted_prediction_tokens": 0,
+          "audio_tokens": 0,
+          "reasoning_tokens": 717,
+          "rejected_prediction_tokens": 0,
+          "text_tokens": null
+        },
+        "prompt_tokens_details": {
+          "audio_tokens": 0,
+          "cache_write_tokens": 0,
+          "cached_tokens": 0,
+          "image_tokens": null,
+          "text_tokens": null
+        }
+      },
+      "seconds": 11.3
+    }
+  ],
+  "complete": true
+}

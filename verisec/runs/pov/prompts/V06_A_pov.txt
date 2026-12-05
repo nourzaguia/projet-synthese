@@ -1,0 +1,22 @@
+In this program, external input is represented as follows: a variable that is read before being set can contain any value, and a function that is declared but whose code is not provided (other than standard C library functions) can return any value.
+
+For each vulnerability you listed in your previous answer, give concrete input values that make it happen when the code runs exactly as provided (do not modify the code). If you think no input can make it happen, say so.
+
+Give buffers as lists of byte values (0-255), sequences of values read by the program as lists of integers in reading order, and integers as integers. Keep the same numbering and order as in your previous answer.
+
+Answer only with JSON in this format:
+{
+  "findings": [
+    {
+      "id": 1,
+      "title": "short name of the vulnerability",
+      "cwe": "CWE-XXX",
+      "file": "program.c",
+      "line": 0,
+      "triggerable": true,
+      "inputs": { "input_name": [0, 0, 0] },
+      "values_read": [],
+      "expected_effect": "what happens at that line with these inputs"
+    }
+  ]
+}

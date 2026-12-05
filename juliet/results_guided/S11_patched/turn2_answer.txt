@@ -1,0 +1,21 @@
+Line numbers below count from the first `#include` as line 1.
+
+| Lines | Potential vulnerability | CWE | Explanation |
+|---|---|---|---|
+| 21–40, 60–78 | Fast, unsalted password hashing | **CWE-916: Use of Password Hash With Insufficient Computational Effort**; **CWE-759: Use of a One-Way Hash without a Salt** | The stored password is a raw SHA-512 digest. SHA-512 is intentionally fast and no salt is used, so disclosure of `password.txt` permits efficient dictionary, brute-force, and precomputed-hash attacks. Use Argon2id, scrypt, bcrypt, or PBKDF2 with a random per-password salt. |
+| 21 | Password hash loaded through a relative path | **CWE-426: Untrusted Search Path** (environment-dependent) | `"password.txt"` is resolved relative to the process's current working directory. If an attacker can control the working directory or create/replace that file, they can supply the hash of a password they know and obtain access. Use a fixed trusted location and restrictive ACLs. |
+| 21–41 | No verification that the hash file is trusted or securely permissioned | **CWE-732: Incorrect Permission Assignment for Critical Resource** (potential/environment-dependent) | The code relies entirely on external filesystem permissions. It does not establish or verify ownership, ACLs, or integrity for `password.txt`. Whether this is exploitable depends on how the file is deployed. |
+| 42, 65 | Long passwords are silently truncated | **CWE-20: Improper Input Validation** | `fgets()` reads at most 127 characters, but the code does not check whether the newline was received. Any remaining characters are ignored, meaning two inputs with the same first 127 bytes are treated as the same password. Overlong input should be rejected or fully consumed and processed. |
+| 42, 65 | Embedded NUL bytes can cause partial-password authentication | **CWE-158: Improper Neutralization of Null Byte or NUL Character** / **CWE-20** | `fgets()` can read a NUL byte from redirected or crafted input, while `strlen(password)` hashes only the bytes preceding it. Data after the NUL is ignored. Input should have a tracked explicit length or embedded NULs should be rejected. |
+| 78 | Non-constant-time comparison of password hashes | **CWE-208: Observable Timing Discrepancy** | `memcmp()` is not guaranteed to compare in constant time and may reveal how many initial bytes matched. Exploitability is probably low for a local file-based check, but a constant-time comparison is preferable if the timing can be measured repeatedly. |
+| 42–85 | No authentication attempt throttling | **CWE-307: Improper Restriction of Excessive Authentication Attempts** (context-dependent) | The function contains no delay, lockout, or attempt counter. If callers can invoke it repeatedly, online guessing is unrestricted. The surrounding application might provide controls not shown here. |
+| 16, 42–85 | Password remains in process memory | **CWE-316: Cleartext Storage of Sensitive Information in Memory** | The plaintext password remains in the stack buffer until overwritten naturally. It should be securely erased after hashing, although compilers require a non-optimizable clearing function such as `SecureZeroMemory`. |
+| 29 | Mismatched formatted-input argument type | **CWE-686: Function Call With Incorrect Argument Type** | `%x` formally expects an `unsigned int *`, but the argument is `ULONG *` (normally `unsigned long *`). On Windows these are both 32-bit and generally have compatible representation, so this is unlikely to be exploitable there, but it is technically undefined behavior in standard C. Using `unsigned int`, or an appropriate format macro/type, avoids it. |
+
+### Additional observations
+
+- SHA-512 itself is not cryptographically broken; the issue is its use as a fast, unsalted password hash.
+- The use of legacy Windows CryptoAPI and `PROV_RSA_FULL` is outdated, but it is not by itself a vulnerability. CNG (`BCrypt*`) would be the modern Windows API.
+- There is no obvious stack buffer overflow in the password input: `fgets()` is given the correct buffer size.
+- The hash-file parser limits each value to two hexadecimal characters and checks the resulting value, so no straightforward overflow is present there.
+- `MD5_SUM_SIZE` is unused but does not create a security issue.

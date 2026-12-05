@@ -1,0 +1,115 @@
+## Overall behavior
+
+The two files implement a Windows CryptoAPI routine that:
+
+1. Reads an encryption key/password from standard input.
+2. Hashes that input with SHA-256.
+3. Derives an AES-256 key from the hash.
+4. Encrypts the fixed string `"String to be encrypted"`.
+5. Prints the resulting ciphertext as bytes.
+
+### Cross-file interaction
+
+- `M01_xGlobal` is defined in `file_1.c` and declared with `extern` in `file_2.c`.
+- `M01_entry()` sets it to `1`, so `M01_xLoad()` takes its input-reading branch.
+- `M01_xLoad()` modifies the caller-provided `cryptoKeyBuffer` and returns the same pointer.
+
+## Detailed flow
+
+### Input loading
+
+`M01_entry()` creates a zero-initialized 100-byte buffer:
+
+```c
+char cryptoKeyBuffer[100] = "";
+```
+
+It then calls:
+
+```c
+cryptoKey = M01_xLoad(cryptoKey);
+```
+
+Because `M01_xGlobal` is set, `M01_xLoad()` uses `fgets()` to read up to 99 characters from `stdin`. It then removes the final character:
+
+```c
+cryptoKey[cryptoKeyLen-1] = '\0';
+```
+
+This is intended to remove the trailing newline.
+
+### Key derivation and encryption
+
+The code acquires a Microsoft Enhanced RSA/AES cryptographic provider, creating the default key container if necessary. It then:
+
+- Creates a SHA-256 hash object.
+- Hashes the supplied password/key text.
+- Calls `CryptDeriveKey(..., CALG_AES_256, ...)`.
+- Encrypts the fixed plaintext with `CryptEncrypt()`.
+- Passes `TRUE` as the final-block flag, so CryptoAPI applies final-block padding.
+- Prints the ciphertext.
+- Destroys the key and hash objects and releases the provider context.
+
+The terminating NUL byte of the plaintext is not encrypted because the initial length is calculated with `strlen()`.
+
+## Security and correctness observations
+
+### Weak password-based key derivation
+
+A single SHA-256 operation followed by `CryptDeriveKey()` is not an appropriate modern password KDF. There is no:
+
+- Random salt
+- Work factor
+- Memory-hard processing
+
+If the input is human-memorable, the printed ciphertext can be used for offline dictionary or brute-force guessing because the plaintext is fixed and known. A password KDF such as Argon2id, scrypt, or PBKDF2 with a random salt and suitable cost should be used.
+
+### No explicit IV and deterministic encryption
+
+The code does not generate or set an initialization vector. CryptoAPI block-cipher keys normally default to CBC mode with a zero IV unless changed through `CryptSetKeyParam()`.
+
+Consequently, encrypting the same plaintext with the same input key is expected to produce the same ciphertext. This leaks equality and makes the fixed ciphertext especially useful as a password-verification oracle.
+
+A fresh unpredictable IV should be generated for each encryption and stored alongside the ciphertext.
+
+### No authentication
+
+AES encryption alone does not detect ciphertext modification. CBC encryption is malleable and should not be used without a MAC.
+
+An authenticated-encryption mode such as AES-GCM or ChaCha20-Poly1305 is preferable. If constrained to CBC, the design should use encrypt-then-MAC with independent encryption and authentication keys.
+
+### Input truncation bug
+
+`M01_xLoad()` always removes the final character whenever the resulting string is nonempty. It does not check whether that character is actually `'\n'`.
+
+If the input fills the available buffer and therefore contains no newline, the last valid key character is silently deleted. It should instead use logic such as:
+
+```c
+cryptoKey[strcspn(cryptoKey, "\r\n")] = '\0';
+```
+
+Longer input is also left unread in `stdin`, which could affect subsequent reads.
+
+### Empty keys are accepted
+
+A blank line produces an empty key, and an `fgets()` failure also leaves the initially empty buffer in place. Encryption then proceeds with a key derived from the empty string. The code should reject missing or empty key material.
+
+### Provider-container side effects
+
+The code accesses or creates a persistent default CryptoAPI key container even though it only needs hashing and ephemeral symmetric-key derivation. `CRYPT_VERIFYCONTEXT` would normally be more appropriate for this use and would avoid persistent-container behavior.
+
+It also attempts `CRYPT_NEWKEYSET` after any initial acquisition failure rather than checking whether the specific error was `NTE_BAD_KEYSET`.
+
+### Error handling and cleanup
+
+On most CryptoAPI failures, the program calls `exit(1)` immediately. This:
+
+- Terminates the entire process rather than reporting an error to the caller.
+- Skips cleanup of any resources already allocated.
+- Does not report `GetLastError()`, making diagnosis difficult.
+
+The resources are cleaned up correctly on the successful path.
+
+## In summary
+
+This is a small password-to-AES encryption demonstration rather than a secure encryption design. It safely bounds the immediate `fgets()` write and uses a sufficiently large ciphertext buffer, but its unsalted key derivation, implicit fixed IV, lack of authentication, acceptance of empty keys, and newline-removal bug make it unsuitable for protecting sensitive data.

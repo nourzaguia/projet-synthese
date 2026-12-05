@@ -1,0 +1,7 @@
+id,version,file,line,word,text
+V04,vulnerable,program.c,85,bound,Char *bound;
+V04,vulnerable,program.c,93,bound,bound = A + sizeof(A) - 1;
+V04,vulnerable,program.c,95,bound,"glob3 (buf, buf, bound, pattern);"
+V04,patched,program.c,85,bound,Char *bound;
+V04,patched,program.c,93,bound,bound = A + sizeof(A)/sizeof(*A) - 1;
+V04,patched,program.c,95,bound,"glob3 (buf, buf, bound, pattern);"

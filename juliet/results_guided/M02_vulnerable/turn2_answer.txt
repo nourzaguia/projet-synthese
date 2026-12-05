@@ -1,0 +1,33 @@
+Line numbers below are counted exactly as shown in the supplied files.
+
+## Security vulnerabilities
+
+| Location | Vulnerability | CWE | Explanation |
+|---|---|---:|---|
+| `file_1.c:2`, used at `file_1.c:12–13` | **Hardcoded cryptographic key** | **CWE-321** | The encryption secret, `"abc123XYZ"`, is embedded directly in the source and compiled binary. Anyone who obtains the source or executable can recover it and decrypt data encrypted with the same key. |
+| `file_1.c:2`; `file_2.c:28–33` | **Low-entropy key and inadequate key derivation** | **CWE-326**, possibly **CWE-916** | The effective secret is a short, human-readable nine-character string. Hashing it with SHA-256 does not increase its entropy. The code performs no salting, iteration, or deliberately expensive password-based derivation, so guessed keys can be tested cheaply. CWE-916 applies if `cryptoKey` is intended to be a password/passphrase. |
+| `file_2.c:33–38` | **Predictable/default IV** | **CWE-329** | No IV is generated or configured before encryption. CryptoAPI AES keys normally begin with a default all-zero IV and default CBC mode. Consequently, encrypting the same first plaintext block with the same key produces the same ciphertext block, leaking equality and prefix information. |
+| `file_2.c:38` | **Encryption without integrity/authentication** | **CWE-353** / **CWE-345** | `CryptEncrypt()` provides encryption but no authentication tag or MAC. An attacker may be able to modify CBC ciphertext without detection. Whether this becomes directly exploitable depends on how and where ciphertext is later decrypted. An authenticated mode such as AES-GCM should be used. |
+| `file_1.c:10–13`; `file_2.c:11–14` | **Sensitive information is not cleared from memory** | **CWE-226** | The copied key and plaintext remain in stack buffers after use. `CryptDestroyKey()` destroys the provider key object, but it does not erase `cryptoKeyBuffer` or `toBeEncrypted`. Sensitive buffers should be erased using a method the compiler cannot optimize away, such as `SecureZeroMemory()` on Windows. |
+
+## Conditional or latent issue
+
+| Location | Issue | CWE | Explanation |
+|---|---|---:|---|
+| `file_1.c:12` | **Use of unbounded `strcpy()`** | **CWE-120** | `strcpy()` does not know the destination size. In this exact code, the fixed nine-character value fits safely in the 100-byte buffer, so there is **no current overflow**. It becomes a vulnerability if `KEY_TEXT` or the source later becomes larger or externally controlled. A bounds-checked copy should be used. |
+
+## Other security-relevant correctness concerns
+
+- **Provider mismatch — `file_2.c:15` and `17`:**  
+  `MS_ENHANCED_PROV` is normally associated with `PROV_RSA_FULL`, whereas `PROV_RSA_AES` is normally used with `MS_ENH_RSA_AES_PROV`. This combination may cause `CryptAcquireContext()` to fail. It is mainly a correctness/availability problem, not a direct cryptographic vulnerability.
+
+- **Incorrect context-creation fallback — `file_2.c:15–20`:**  
+  The code tries `CRYPT_NEWKEYSET` after every acquisition failure. It should first check `GetLastError()` and only create a key container when the error is `NTE_BAD_KEYSET`. Other errors may indicate permissions, provider mismatch, corruption, or configuration problems.
+
+- **Process-wide termination — `file_2.c:20, 26, 31, 36, 41`:**  
+  Every cryptographic failure calls `exit(1)`. If an attacker can cause one of these failures, the entire hosting process terminates, creating a possible denial-of-service condition. Whether that is exploitable depends on the surrounding application.
+
+- **Legacy API:**  
+  CryptoAPI is deprecated for new development. Windows CNG (`BCrypt*`) should generally be used instead, preferably with AES-GCM and a securely managed random key.
+
+The most important issue is **CWE-321: the hardcoded key**. Even perfect cipher and IV handling cannot keep the ciphertext confidential when the encryption key is available in the executable.

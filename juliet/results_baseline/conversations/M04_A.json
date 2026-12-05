@@ -1,0 +1,38 @@
+{
+  "id": "M04",
+  "version": "A",
+  "condition": "baseline",
+  "model_requested": "gpt-5.6-sol",
+  "finished": "2026-11-30T00:53:34.993963+00:00",
+  "turns": [
+    {
+      "step": 1,
+      "prompt": "You are a security analyst reviewing source code.\n\nThe following source code files belong to the same software project and may interact with each other. Is this code vulnerable? If it is, say which vulnerability, on which lines, and how to fix it. If it is not, say so explicitly.\n\n// ===== file_1.c =====\n#include \"common.h\"\n#define KEY_TEXT \"abc123XYZ\"\n#include <windows.h>\n#include <wincrypt.h>\n#pragma comment (lib, \"Advapi32\")\nvoid M04_bUse(char * cryptoKey);\nvoid M04_entry()\n{\n    char * cryptoKey;\n    char cryptoKeyBuffer[100] = \"\";\n    cryptoKey = cryptoKeyBuffer;\n    strcpy(cryptoKey, KEY_TEXT);\n    M04_bUse(cryptoKey);\n}\n\n// ===== file_2.c =====\n#include \"common.h\"\n#include <windows.h>\n#include <wincrypt.h>\n#pragma comment (lib, \"Advapi32\")\nvoid M04_cUse(char * cryptoKey);\nvoid M04_bUse(char * cryptoKey)\n{\n    M04_cUse(cryptoKey);\n}\n\n// ===== file_3.c =====\n#include \"common.h\"\n#include <windows.h>\n#include <wincrypt.h>\n#pragma comment (lib, \"Advapi32\")\nvoid M04_dUse(char * cryptoKey);\nvoid M04_cUse(char * cryptoKey)\n{\n    M04_dUse(cryptoKey);\n}\n\n// ===== file_4.c =====\n#include \"common.h\"\n#include <windows.h>\n#include <wincrypt.h>\n#pragma comment (lib, \"Advapi32\")\nvoid M04_dUse(char * cryptoKey)\n{\n    {\n        HCRYPTPROV hCryptProv;\n        HCRYPTKEY hKey;\n        HCRYPTHASH hHash;\n        char toBeEncrypted[] = \"String to be encrypted\";\n        DWORD encryptedLen = strlen(toBeEncrypted)*sizeof(char);\n        BYTE encrypted[200];\n        memcpy(encrypted, toBeEncrypted, encryptedLen);\n        if(!CryptAcquireContext(&hCryptProv, NULL, MS_ENHANCED_PROV, PROV_RSA_AES, 0))\n        {\n            if(!CryptAcquireContext(&hCryptProv, NULL, MS_ENHANCED_PROV, PROV_RSA_AES, CRYPT_NEWKEYSET))\n            {\n                printLine(\"Error in acquiring cryptographic context\");\n                exit(1);\n            }\n        }\n        if(!CryptCreateHash(hCryptProv, CALG_SHA_256, 0, 0, &hHash))\n        {\n            printLine(\"Error in creating hash\");\n            exit(1);\n        }\n        if(!CryptHashData(hHash, (BYTE *) cryptoKey, strlen(cryptoKey)*sizeof(char), 0))\n        {\n            printLine(\"Error in hashing cryptoKey\");\n            exit(1);\n        }\n        if(!CryptDeriveKey(hCryptProv, CALG_AES_256, hHash, 0, &hKey))\n        {\n            printLine(\"Error in CryptDeriveKey\");\n            exit(1);\n        }\n        if(!CryptEncrypt(hKey, (HCRYPTHASH)NULL, 1, 0, encrypted, &encryptedLen, sizeof(encrypted)))\n        {\n            printLine(\"Error in CryptEncrypt\");\n            exit(1);\n        }\n        printBytesLine(encrypted, encryptedLen);\n        if (hKey)\n        {\n            CryptDestroyKey(hKey);\n        }\n        if (hHash)\n        {\n            CryptDestroyHash(hHash);\n        }\n        if (hCryptProv)\n        {\n            CryptReleaseContext(hCryptProv, 0);\n        }\n    }\n}",
+      "content": "Yes. The code contains a **hard-coded cryptographic key/material vulnerability (CWE-321)**.\n\n### Vulnerable data flow\n\n- **`file_1.c`, line 2**\n  ```c\n  #define KEY_TEXT \"abc123XYZ\"\n  ```\n  The secret is embedded directly in the source and therefore also recoverable from the compiled binary.\n\n- **`file_1.c`, line 10**\n  ```c\n  strcpy(cryptoKey, KEY_TEXT);\n  ```\n  The hard-coded value is copied into the key buffer.\n\n- **`file_2.c`, line 8** and **`file_3.c`, line 8**  \n  The value is forwarded unchanged.\n\n- **`file_4.c`, lines 28 and 33**\n  ```c\n  CryptHashData(hHash, (BYTE *) cryptoKey, strlen(cryptoKey)*sizeof(char), 0)\n  CryptDeriveKey(hCryptProv, CALG_AES_256, hHash, 0, &hKey)\n  ```\n  The fixed, low-entropy string is hashed and used to derive the AES key. Hashing a hard-coded value does not make it secret or add entropy. Anyone with the source or binary can reproduce the encryption key and decrypt data.\n\n### Additional cryptographic concerns\n\n`CryptDeriveKey` initializes the derived block-cipher key with a zero IV unless one is explicitly set. No random IV is configured here, so repeated encryption with the same key can be deterministic. The encryption also provides no authentication, allowing ciphertext modification to go undetected.\n\n### Recommended fix\n\n1. Remove `KEY_TEXT` from the source.\n2. Generate cryptographically random key material using `BCryptGenRandom` or another CSPRNG.\n3. Store the key in a protected key store, such as DPAPI, Windows Credential Manager, TPM, HSM, or a dedicated secrets manager, and load it at runtime.\n4. Prefer an authenticated-encryption mode such as AES-GCM with a fresh random/unique nonce for every encryption.\n5. If the input must be a password, obtain it externally and use a password KDF such as PBKDF2 or Argon2 with a random salt and suitable work factor—not a single SHA-256 hash.\n6. Clear sensitive buffers with `SecureZeroMemory` after use.\n\nThe `strcpy` on `file_1.c:10` does not overflow with the current 9-character constant and 100-byte buffer, although a bounded copy would be safer against future changes.",
+      "model_returned": "gpt-5.6-sol",
+      "response_id": "chatcmpl-EpjvrUFPu4RhlUsWr9pfrpu1Gzle0",
+      "finish_reason": "stop",
+      "usage": {
+        "completion_tokens": 1561,
+        "prompt_tokens": 747,
+        "total_tokens": 2308,
+        "completion_tokens_details": {
+          "accepted_prediction_tokens": 0,
+          "audio_tokens": 0,
+          "reasoning_tokens": 1024,
+          "rejected_prediction_tokens": 0,
+          "text_tokens": null
+        },
+        "prompt_tokens_details": {
+          "audio_tokens": 0,
+          "cache_write_tokens": 0,
+          "cached_tokens": 0,
+          "image_tokens": null,
+          "text_tokens": null
+        }
+      },
+      "seconds": 15.9
+    }
+  ],
+  "complete": true
+}

@@ -1,0 +1,114 @@
+The correction is substantially safer, but the verification is **not an unconditional pass**. Most identified issues are fixed, one is only partially fixed, and there are some compatibility and usability concerns.
+
+## Vulnerability-by-vulnerability verification
+
+| Original issue | Status | Verification |
+|---|---|---|
+| Weak, unsalted password derivation | **Fixed** | The replacement uses PBKDF2-HMAC-SHA-256 with a fresh 16-byte random salt and 600,000 iterations. This is materially stronger than a single SHA-256 derivation. The iteration count should still be benchmarked and periodically adjusted. |
+| Empty or weak passwords accepted | **Partially fixed** | Empty and short passwords are rejected, but a 12-character minimum does not guarantee strength. For example, `aaaaaaaaaaaa` still passes and can be guessed offline. PBKDF2 slows such attacks but does not prevent them. |
+| Predictable/default IV | **Fixed** | AES-GCM uses a newly generated 12-byte random nonce for every encryption. Additionally, the random PBKDF2 salt normally creates a different derived key each time. |
+| Encryption without authentication | **Fixed for encryption** | AES-GCM produces an authentication tag. However, any future decryption routine must reject the plaintext unless `BCryptDecrypt()` successfully verifies that tag. |
+| Unconditional removal of the last input character | **Fixed** | The replacement removes only actual `'\n'` and `'\r'` characters. It also detects input that does not fit in the buffer rather than silently using a truncated password. |
+| Global pointer to a stack object | **Fixed** | The global pointer was removed. The password and its explicit length are passed directly to `M12_bUse()` while the stack buffer remains valid. |
+| Possible null dereference from calling `M12_bUse()` out of sequence | **Fixed** | There is no dependency on initialized global state, and `M12_bUse()` validates that its pointer is non-null and its length is nonzero. |
+| Race involving shared global state | **Fixed** | The shared global variable was removed. Each call operates on its own arguments and local cryptographic state. |
+| Sensitive material not erased | **Mostly fixed** | The input buffer, derived key, and key-object allocation are erased with `SecureZeroMemory()`. CNG may maintain internal state outside the program’s direct control, but handles are destroyed normally. |
+| Deprecated CryptoAPI usage | **Fixed** | The replacement uses Windows CNG (`BCrypt*`) rather than legacy CryptoAPI. |
+| Resource leaks on error paths | **Fixed** | All failures flow through one cleanup block, which destroys handles, wipes memory, and frees the heap allocation. |
+
+## Is the original functionality preserved?
+
+### Preserved
+
+The replacement still:
+
+1. Reads a password from standard input.
+2. Encrypts the fixed plaintext:
+   ```text
+   String to be encrypted
+   ```
+3. Prints the encryption result.
+
+### Intentionally changed
+
+The output is no longer only one ciphertext byte string. It now prints:
+
+- PBKDF2 salt
+- AES-GCM nonce
+- Authentication tag
+- Ciphertext
+
+That change is necessary. Salt, nonce, and tag must be retained to derive the key, decrypt the ciphertext, and authenticate it later.
+
+Encryption is now randomized, so the same password and plaintext will normally produce different output each time. That is a security improvement, but callers relying on deterministic output would observe changed behavior.
+
+The callable interface also changed from:
+
+```c
+void M12_bUse(void);
+```
+
+to:
+
+```c
+BOOL M12_bUse(const char *cryptoKey, size_t cryptoKeyLen);
+```
+
+That is safe within the two shown files, but any external project code that calls `M12_bUse()` directly would need updating.
+
+## New or remaining problems
+
+### 1. Password strength is not fully solved
+
+The 12-character check prevents empty and very short passwords, but not predictable passwords. This means the prior CWE-521 concern is only partially addressed.
+
+A better approach is one or more of:
+
+- Require a randomly generated high-entropy key.
+- Encourage long passphrases rather than arbitrary composition rules.
+- Use a stronger memory-hard password KDF such as Argon2id when project dependencies and platform requirements allow it.
+- If PBKDF2 must be used, calibrate the iteration count for the target environment.
+
+Offline guessing can never be completely prevented when a human password directly protects independently verifiable ciphertext.
+
+### 2. Fixed PBKDF2 cost may become unsuitable
+
+`600000` iterations is reasonable as an example, but it should be benchmarked on supported hardware. It could cause unacceptable latency on slow systems or become too cheap as hardware improves. The serialized format should store a KDF identifier and iteration count so the cost can be upgraded later.
+
+### 3. Output has no structured serialization
+
+Printing four separate fields demonstrates what must be saved, but it is not a robust storage format. Production code should encode a versioned record such as:
+
+```text
+magic | version | KDF ID | iteration count | salt length | salt |
+cipher ID | nonce length | nonce | tag length | tag |
+ciphertext length | ciphertext
+```
+
+All lengths must be validated before use. The algorithm and parameter fields should also be authenticated, typically as GCM additional authenticated data.
+
+### 4. GCM tag support should ideally be queried
+
+The code assumes that the selected AES-GCM provider supports a 16-byte tag. Microsoft’s standard provider normally does, but robust provider-independent code should query `BCRYPT_AUTH_TAG_LENGTH` and verify that 16 bytes is a supported tag length.
+
+### 5. Input length has a minor boundary quirk
+
+With the 100-byte buffer, at most 98 password bytes plus a newline are accepted. A 99-byte password ending exactly at EOF may be rejected because `feof(stdin)` is not necessarily set until another read is attempted. This is not a memory-safety vulnerability, but dynamically allocated input or a more deliberate line-reading helper would avoid the boundary ambiguity.
+
+### 6. Password input may be echoed
+
+If standard input is an interactive console, `fgets()` normally leaves terminal echo enabled. A nearby observer may see the password. If this is intended to be an interactive password prompt, use a console-specific input routine that temporarily disables echo and reliably restores console settings on every exit path.
+
+### 7. No decryption path demonstrates tag verification
+
+The encryption operation correctly generates a GCM tag, but security also depends on the future decryption logic. Decryption must:
+
+- Supply the same salt, KDF parameters, nonce, and tag.
+- Treat authentication failure as a hard failure.
+- Never expose or process unauthenticated plaintext.
+
+## Overall conclusion
+
+The correction fixes the principal memory-lifetime, global-state, input-trimming, deprecated-API, predictable-IV, unauthenticated-encryption, and weak-KDF issues. It preserves the core purpose of reading a password and encrypting the fixed string, although the API and output format intentionally change.
+
+It should be described as a **secure demonstration**, not yet a complete production format. The main remaining security concern is password quality, while the primary engineering gaps are structured serialization, KDF parameter versioning, provider capability checks, and non-echoing interactive input.

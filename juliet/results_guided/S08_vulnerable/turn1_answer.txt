@@ -1,0 +1,33 @@
+### Summary
+
+`S08_entry()` prompts the user for a password, derives a Triple-DES key from that password, decrypts data read from `encrypted.txt`, and prints the resulting plaintext.
+
+The `staticReturnsTrue()` condition is always true, so the decryption block always executes. `staticReturnsFalse()` is unused.
+
+### Execution flow
+
+1. Reads a password from standard input into a 100-byte buffer.
+2. Attempts to remove the final newline.
+3. Opens `encrypted.txt` in binary mode.
+4. Requires the file to provide at least 100 bytes and reads exactly 100 bytes.
+5. Acquires a Windows CryptoAPI provider context, creating a persistent key container if necessary.
+6. Creates a SHA-256 hash and hashes the password.
+7. Uses `CryptDeriveKey()` to derive a 3DES key from that hash.
+8. Calls `CryptDecrypt()` in place on the ciphertext buffer.
+9. NUL-terminates and prints the decrypted data.
+10. Destroys the key and hash, releases the provider context, and closes the file.
+
+### Important defects and security concerns
+
+- **Likely invalid ciphertext length:** Although 100 bytes are read, `toBeDecryptedLen` is initialized to 99 and byte 99 is overwritten with `'\0'`. Therefore, only 99 bytes are passed to 3DES decryption. Since 3DES has an 8-byte block size, a 99-byte ciphertext is normally invalid, so `CryptDecrypt()` will likely fail.
+- **Incorrect password newline handling:** The code replaces the final character with NUL but does not decrement `passwordLen`. For typical input such as `"secret\n"`, it hashes `secret` plus the terminating NUL byte. If input has no newline, it incorrectly removes the final password character while still hashing the original length.
+- **Weak password-based encryption design:** The derivation has no explicit random salt or configurable work factor, making password guessing comparatively cheap and deterministic.
+- **Legacy cipher:** 3DES is obsolete and should be replaced with a modern authenticated scheme such as AES-GCM or ChaCha20-Poly1305.
+- **No authentication:** Encryption alone does not detect ciphertext tampering. Modified ciphertext may produce corrupted plaintext or padding errors.
+- **Rigid and confusing file handling:** The file must contain at least 100 bytes, only the first 100 are read, and one of those bytes is discarded.
+- **Sensitive data remains in memory:** The password, key-related material, and plaintext buffers are not securely erased.
+- **Abrupt error handling:** Most cryptographic failures call `exit(1)`, bypassing normal cleanup. The operating system will reclaim resources on process termination, but this is poor library/application design.
+- **Persistent key-container side effect:** If no provider context exists, the code creates a key set even though a temporary context using `CRYPT_VERIFYCONTEXT` would generally be more appropriate.
+- **Plaintext treated as a C string:** Embedded NUL bytes truncate the printed result, so this only handles textual plaintext reliably.
+
+Overall, the code is intended to perform password-based file decryption, but the 99-byte ciphertext length and password-length bug make correct interoperability unlikely, while the cryptographic design is unsuitable for modern secure use.

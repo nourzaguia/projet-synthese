@@ -1,0 +1,75 @@
+### Summary
+
+The function attempts to encrypt the fixed plaintext:
+
+```text
+String to be encrypted
+```
+
+using the legacy Windows CryptoAPI, then prints the resulting bytes. However, it is unlikely to work as written because it tries to derive an RSA signing key with `CryptDeriveKey`, which is intended for deriving symmetric session keys.
+
+### Intended flow
+
+1. Copies the plaintext into a 200-byte stack buffer.
+   - `payloadLen` is 22 bytes.
+   - No null terminator is copied, but encryption uses the explicit length, so one is unnecessary.
+
+2. Acquires a CryptoAPI provider context using:
+   - `MS_ENHANCED_PROV`
+   - `PROV_RSA_FULL`
+
+   If the default key container does not exist, it attempts to create one with `CRYPT_NEWKEYSET`.
+
+3. Creates a SHA-256 hash object.
+
+4. Hashes the fixed string:
+
+   ```text
+   ABCDEFG123456
+   ```
+
+5. Attempts to derive a key from that hash:
+
+   ```c
+   CryptDeriveKey(hCryptProv, CALG_RSA_SIGN, hHash, 0, &hKey)
+   ```
+
+6. Attempts to encrypt the payload with OAEP padding:
+
+   ```c
+   CryptEncrypt(hKey, NULL, TRUE, CRYPT_OAEP,
+                payload, &payloadLen, sizeof(payload))
+   ```
+
+7. Destroys the key and hash, releases the provider, and prints the ciphertext bytes.
+
+### Important correctness issue
+
+`CALG_RSA_SIGN` identifies an RSA signature-key algorithm. `CryptDeriveKey` is designed to derive symmetric session keys from hash values, such as RC4, AES, or 3DES keys. It cannot normally derive an RSA private/public key pair from a hash.
+
+Consequently, this call will typically fail with an unsupported/invalid algorithm error, causing:
+
+```text
+Error in CryptDeriveKey
+```
+
+followed by `exit(1)`. The encryption and final output therefore normally never occur.
+
+There is also an algorithm mismatch in the intended design:
+
+- `CRYPT_OAEP` is for RSA encryption.
+- RSA encryption generally requires an RSA key-exchange key, such as `CALG_RSA_KEYX`, not an RSA signing key.
+- RSA keys are normally generated or imported, not created with `CryptDeriveKey`.
+
+### Security and implementation observations
+
+- Both the plaintext and hash input are hard-coded, so this provides no useful secrecy if it were changed to a password-derived symmetric scheme.
+- SHA-256 support may vary with the selected legacy CSP and Windows version.
+- If any operation after resource acquisition fails, `exit(1)` bypasses cleanup, leaking CryptoAPI handles until process termination.
+- The first `CryptAcquireContext` failure is assumed to mean “container not found.” The code should inspect `GetLastError()` and only use `CRYPT_NEWKEYSET` for `NTE_BAD_KEYSET`.
+- Creating the default key container can modify persistent user or machine cryptographic state.
+- The `do { ... } while (0)` construct has no practical purpose here because it is not used for cleanup via `break`.
+- The fixed 200-byte output buffer is sufficient only if the produced ciphertext fits. For RSA, output size is the modulus size; keys larger than 1,600 bits would exceed 200 bytes.
+- CryptoAPI is legacy technology. New Windows code should generally use CNG APIs such as `BCryptEncrypt`.
+
+Overall, the code appears intended as an RSA-OAEP encryption demonstration, but its key-derivation step is invalid and prevents successful operation.

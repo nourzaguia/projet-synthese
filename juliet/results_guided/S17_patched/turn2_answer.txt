@@ -1,0 +1,17 @@
+Line numbers below refer to the code exactly as shown.
+
+| Severity | Lines | CWE | Issue |
+|---|---:|---|---|
+| High | 5, 33–38, 89–94 | **CWE-321: Use of Hard-coded Cryptographic Key** | `HASH_INPUT` is compiled into the program and is used as the input for key derivation. Anyone with the source or executable can recover it and reproduce the intended key. It is also constant, so every execution would use the same key material. In practice, the subsequent RSA derivation probably fails, but the design is insecure if changed to a supported cipher. |
+| Medium | 38, 43, 94, 99 | **CWE-327: Use of a Broken or Risky Cryptographic Algorithm** / possibly **CWE-682: Incorrect Calculation** | `CryptDeriveKey` is being asked to derive `CALG_RSA_SIGN`. That API is intended to derive symmetric session keys, while `CALG_RSA_SIGN` is an asymmetric RSA signing-key type. It is also the wrong key type for RSA-OAEP encryption, which normally requires an RSA key-exchange key. The calls will most likely fail rather than provide effective encryption. |
+| Medium, context-dependent | 25, 31, 36, 41, 46, 81, 87, 92, 97, 102 | **CWE-703: Improper Check or Handling of Exceptional Conditions** or **CWE-755: Improper Handling of Exceptional Conditions** | Every cryptographic error calls `exit(1)`. If this function is part of a service or larger application, an environmental/provider failure can terminate the whole process, creating an availability or denial-of-service risk. It also bypasses the explicit cleanup code. |
+| Low, context-dependent | 12–13, 43; 68–69, 99 | **CWE-131: Incorrect Calculation of Buffer Size** | The encrypted output buffer is fixed at 200 bytes. RSA ciphertext is the size of the RSA modulus, so a key larger than 1600 bits would not fit. `CryptEncrypt` receives the correct buffer capacity and should fail safely rather than overflow it, making this primarily a reliability/availability problem rather than a memory-corruption vulnerability. |
+| Low, context-dependent | 20–22, 76–78 | **CWE-668: Exposure of Resource to Wrong Sphere** (possible, not definitive) | The code opens or creates the user’s default persistent CryptoAPI key container. This introduces persistent state and depends on the container’s ACLs and execution identity. For a temporary encryption operation, `CRYPT_VERIFYCONTEXT` or an explicitly managed container would normally be safer. The shown code does not establish that the container is actually exposed, so this is a deployment concern rather than a confirmed vulnerability. |
+
+### Other observations
+
+- **No apparent buffer overflow:** `PAYLOAD` is much smaller than the 200-byte stack buffer, and `CryptEncrypt` is told that the buffer capacity is 200 bytes.
+- **SHA-256 itself is not broken.** The problem is the hard-coded, predictable derivation input and the invalid use of the CryptoAPI, not the hash algorithm.
+- **RSA-OAEP is generally an appropriate RSA encryption padding mode.** The problem is that the code does not obtain a valid RSA encryption key.
+- Lines 9–64 and 65–120 are functionally identical. This duplication is a maintenance problem but not, by itself, a security vulnerability.
+- The most likely actual runtime behavior is failure at `CryptDeriveKey` followed by process termination. Thus, the code may provide **no encryption at all**, rather than weak encryption.

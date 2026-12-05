@@ -1,0 +1,12 @@
+diff -ru /Users/nourzaguia/verisec-project/dataset/cases/V15/vulnerable/program.c /Users/nourzaguia/verisec-project/dataset/cases/V15/patched/program.c
+--- /Users/nourzaguia/verisec-project/dataset/cases/V15/vulnerable/program.c	2026-11-25 21:54:17
++++ /Users/nourzaguia/verisec-project/dataset/cases/V15/patched/program.c	2026-11-25 21:54:17
+@@ -37,7 +37,7 @@
+       q++;
+     }
+ 
+-    c = addr[p];
++    c = addr[p] & 0xff;
+     p++;
+     if (c == EOS)
+       break;

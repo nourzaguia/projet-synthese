@@ -1,0 +1,28 @@
+Line numbers below refer to the snippets exactly as shown.
+
+## Potential vulnerabilities
+
+| Location | Vulnerability | CWE | Explanation |
+|---|---|---:|---|
+| `file_1.c:30–43` | Unsalted password/key derivation | CWE-759 | The input is hashed directly with SHA-256 and passed to `CryptDeriveKey()`. No random salt is used, so identical inputs derive identical keys and precomputed/dictionary attacks are possible. |
+| `file_1.c:30–43` | Insufficiently expensive password-based key derivation | CWE-916 | SHA-256/`CryptDeriveKey()` is fast and has no configurable work factor. If `cryptoKey` is a password, attackers can test guesses efficiently. PBKDF2, scrypt, Argon2id, or another password KDF should be used. |
+| `file_1.c:40–45` | Predictable/fixed initialization vector | CWE-329 | No IV is generated or set. CryptoAPI-derived block-cipher keys normally begin with a zero IV and CBC mode unless changed with `CryptSetKeyParam()`. Thus, the same key and plaintext produce the same ciphertext. |
+| `file_1.c:45–50` | Encryption without integrity/authentication | CWE-353 | `CryptEncrypt()` provides encryption but no MAC or authentication tag. CBC ciphertext is malleable if it is later stored, transmitted, or decrypted. An authenticated mode such as AES-GCM should be used. |
+| `file_1.c:18, 45–50` | Fixed known plaintext creates a password-guessing oracle | CWE-916 / CWE-329 | The program always encrypts a known string and prints the result. Combined with the fast unsalted derivation and fixed IV, an attacker can derive a key from each password guess, encrypt the known plaintext, and compare ciphertexts offline. |
+| `file_2.c:16–19` | Incorrect newline removal/input truncation | CWE-20 | The final character is always deleted whenever the input is nonempty. If `fgets()` fills the buffer without reading a newline, a real key character is removed. The code should remove the final character only if it is `'\n'` or `'\r'`. |
+| `file_2.c:9–20` | Long input is silently truncated and left in the input stream | CWE-20 | `fgets()` reads only part of an input longer than the buffer. The code neither rejects the oversized input nor consumes the remainder, which can produce an unintended key and interfere with later reads. |
+| `file_2.c:11–15`, `file_1.c:35–45` | Continues after input failure using an empty key | CWE-390 | When `fgets()` fails, the code prints an error but continues. Since the buffer was initialized as empty, it derives an AES key from the empty string and performs encryption. The operation should be aborted. |
+| `file_2.c:16–19`, `file_1.c:35–45` | Empty encryption key accepted | CWE-521 | A blank input line is converted into an empty string, which is accepted as key material. This results in a publicly reproducible encryption key. Input should be rejected when empty and, if it is a password, should be subject to an appropriate policy. |
+| `file_1.c:10–13, 64` | Sensitive key material is not cleared from memory | CWE-226 | `cryptoKeyBuffer` remains on the stack after use and is not securely erased. It may be recoverable from process memory, crash dumps, or subsequently reused stack space. |
+| `file_2.c:11` | Secret input may be echoed on an interactive console | CWE-522 | If `stdin` is a normal console and the value is a password or secret key, `fgets()` does not disable terminal echo. This is conditional on how the program is run; piped input does not have the same issue. |
+| `file_1.c:22–48` | Process termination on cryptographic errors | CWE-703 | Every cryptographic error calls `exit(1)`, allowing a failure in this component to terminate the entire hosting process. This is mainly an availability and integration concern. Errors should be returned to the caller with cleanup performed through a common path. |
+
+## Additional observations
+
+- `file_1.c:22–29` creates or accesses a persistent default CryptoAPI key container even though only ephemeral hashing and symmetric encryption are needed. `CRYPT_VERIFYCONTEXT` would usually be more appropriate. This is undesirable behavior but does not map cleanly to a specific vulnerability in the shown code.
+- Cleanup is skipped on error because of the immediate `exit()` calls. Since the process terminates, the operating system normally reclaims the handles, so this is not a conventional long-running resource leak.
+- No direct stack or heap buffer overflow is apparent in the shown paths:
+  - `fgets()` is bounded by the 100-byte buffer.
+  - The ciphertext buffer is 200 bytes, which is sufficient for this short plaintext plus block padding.
+  - `memcpy()` copies only the fixed plaintext length.
+- AES-256 and SHA-256 themselves are not weak algorithms here; the problems are the password derivation, absent salt, implicit fixed IV, and lack of authentication.

@@ -1,0 +1,140 @@
+The correction improves the code substantially, but it does **not fully fix every identified issue**, and it is not a drop-in replacement because the password-file format changes.
+
+## Vulnerability-by-vulnerability verification
+
+| Original issue | Status | Verification |
+|---|---|---|
+| Raw SHA-512 password hashing — CWE-916 | **Fixed, subject to configuration** | It now uses PBKDF2-HMAC-SHA-256 with at least 600,000 iterations. This substantially raises the cost of offline guessing. Argon2id would generally be preferable for a new design because it is memory-hard, but Windows CNG does not provide it directly. |
+| Missing salt — CWE-759 | **Fixed** | The new password record includes a 16-byte salt, which is passed to `BCryptDeriveKeyPBKDF2`. The generator creates it using `os.urandom()`. |
+| Timing-sensitive `memcmp()` — CWE-208 | **Fixed for the digest comparison** | `constantTimeEqual()` always processes every key byte. The `volatile` accumulator also discourages compiler transformation into an early-exit comparison. A vetted constant-time library primitive would still be preferable when available. |
+| Silently truncated input — CWE-20/CWE-187 | **Fixed** | `readPassword()` detects an overlong line, consumes the rest of it, and rejects the attempt rather than authenticating only the prefix. It accepts at most 1,024 bytes. |
+| Embedded NUL causing partial hashing — CWE-20 | **Fixed** | An embedded NUL sets `invalid`, and the complete input line is consumed and rejected. Hashing uses the explicitly tracked `passwordLength`, not `strlen()`. |
+| Plaintext password left in the stack buffer — CWE-316 | **Mostly fixed** | `SecureZeroMemory()` clears the explicit password buffer on every path after input. However, because input is read through `getchar()`, the C runtime may retain another copy in its internal `stdin` buffer. Therefore, the broader “no residual plaintext anywhere in memory” objective is not fully guaranteed. Direct `ReadConsoleW`/`ReadFile` input would provide better control over copies. |
+| Incorrect `fscanf()` argument type — CWE-686 | **Fixed** | The `fscanf("%x", ...)` code was removed. Hex decoding is now explicit and type-safe. |
+| Relative/replaceable password file — CWE-426/CWE-284 | **Partially fixed** | The current-working-directory issue is fixed: the file is resolved relative to the executable. The final path component is also rejected if it is a reparse point. However, the code does not verify the file’s owner or ACL. If the executable directory is writable by an attacker, the attacker can still replace `password.txt`. The correction relies on secure installation permissions, so this issue is not completely resolved by the source code alone. |
+| No authentication-attempt restriction — CWE-307 | **Partially fixed** | Exponential delay was added, but the counter is process-local. It can be bypassed by restarting the process, running several copies, or making concurrent attempts. Robust throttling requires a trusted long-running service or persistent account-level state. |
+
+## Is the original functionality preserved?
+
+### Preserved behavior
+
+The essential behavior remains:
+
+1. Load a password verifier from a file.
+2. Read a password from standard input.
+3. Derive a verifier from the supplied password.
+4. Print `Access granted` when it matches.
+5. Print `Access denied` when it does not.
+
+Empty passwords remain technically permitted, as they were in the original.
+
+### Compatibility changes
+
+It is **not backward-compatible** with the original installation:
+
+- The original `password.txt` contained a 128-character SHA-512 digest.
+- The corrected version expects:
+
+  ```text
+  PBKDF2-SHA256$600000$<32 salt hex chars>$<64 key hex chars>
+  ```
+
+Existing password files must therefore be migrated. Because the original file contains only a hash, it cannot be automatically converted to PBKDF2 without obtaining the plaintext password again.
+
+Other intentional behavior changes include:
+
+- Maximum password length increased from 127 bytes to 1,024 bytes.
+- Overlong passwords are rejected rather than truncated.
+- Console echo is disabled where possible.
+- The file is loaded from the executable directory instead of the current directory.
+- Operational failures print `Authentication failed` rather than terminating via `exit(1)`.
+- Failed authentication introduces a delay.
+
+Also, the sample Python generator writes to its current directory. It must be run from the executable directory or changed to write explicitly to the executable’s directory.
+
+## Newly introduced or remaining problems
+
+### 1. Process-local throttling is readily bypassed
+
+The `failureCount` variable is not persistent and is not shared among processes. An attacker can run multiple instances or restart the program after every attempt.
+
+**Impact:** CWE-307 remains only partially addressed.
+
+**Better design:** Put authentication in a service that tracks attempts by account and source, persists state where appropriate, and handles concurrent attempts atomically.
+
+### 2. File ACL protection is assumed rather than enforced
+
+Using the executable directory is safer than using the current directory, but it is not inherently secure. Applications can be installed in user-writable locations.
+
+**Impact:** An attacker who can replace `password.txt` can install a verifier for a password they know.
+
+**Better design:** During installation:
+
+- Put the verifier in a protected application-data directory.
+- Assign an ACL allowing writes only by the service identity, administrators, and possibly `SYSTEM`.
+- Ideally run verification in a service inaccessible to untrusted local file modification.
+- Optionally inspect the opened file’s security descriptor before trusting it.
+
+### 3. `stdio` may retain password data
+
+`SecureZeroMemory(password, ...)` clears the application buffer, but `getchar()` can cause the CRT to buffer the input line internally. That buffer is not erased by the code.
+
+**Impact:** A memory dump may contain another copy of the password.
+
+**Better design:** For console input, use `ReadConsoleW()` into an application-owned buffer while echo is disabled. For redirected input, use unbuffered `ReadFile()` and carefully manage encoding and line parsing.
+
+### 4. Password representation is byte-oriented and encoding-dependent
+
+The code hashes the bytes returned by the active C runtime input configuration. Non-ASCII passwords may be represented differently depending on console code page, redirection, and locale.
+
+**Impact:** The same displayed Unicode password may not authenticate consistently across environments.
+
+**Better design:** Read UTF-16 with `ReadConsoleW()`, convert to a specified canonical encoding such as UTF-8, and document the normalization policy. Unicode normalization must be chosen carefully because changing it can alter password semantics.
+
+### 5. The constant-time routine is custom code
+
+The implementation is reasonable, and its fixed 32-byte loop avoids obvious early termination. Nevertheless, compiler behavior around custom constant-time C is difficult to guarantee absolutely.
+
+**Better design:** Use a platform or audited-library constant-time comparison primitive when one is available. If retaining this function, inspect optimized output for supported compiler configurations.
+
+### 6. Generic operational errors are still distinguishable from wrong passwords
+
+Malformed/missing verifier files produce:
+
+```text
+Authentication failed
+```
+
+while a wrong password produces:
+
+```text
+Access denied
+```
+
+Thus, a caller can distinguish a functioning verifier from some configuration failures. This is usually minor for a local application, especially because local users may already be able to inspect the file.
+
+### 7. Availability effects from throttling
+
+`Sleep()` blocks the calling thread. If this function is used in a single-threaded server or service, repeated failures can reduce availability. Conversely, using multiple worker threads weakens the rate limit.
+
+A central nonblocking rate limiter is preferable for a service.
+
+## Overall conclusion
+
+The correction fully addresses:
+
+- Unsalted hashing
+- Insufficiently expensive raw SHA-512 hashing
+- Early-exit digest comparison
+- Silent truncation
+- Embedded-NUL prefix hashing
+- The variadic type mismatch
+- The current-working-directory lookup problem
+
+It only partially addresses:
+
+- Sensitive password copies in process memory
+- Password-file replacement
+- Authentication-attempt throttling
+
+The core authentication functionality is preserved, but the password-file format is intentionally incompatible and requires password re-enrollment. No clear memory-corruption vulnerability was introduced, but the correction should not be described as fully hardened until file permissions, persistent throttling, and controlled console input are addressed.

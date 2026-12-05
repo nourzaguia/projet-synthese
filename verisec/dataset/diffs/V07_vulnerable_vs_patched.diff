@@ -1,0 +1,30 @@
+diff -ru /Users/nourzaguia/verisec-project/dataset/cases/V07/vulnerable/program.c /Users/nourzaguia/verisec-project/dataset/cases/V07/patched/program.c
+--- /Users/nourzaguia/verisec-project/dataset/cases/V07/vulnerable/program.c	2026-11-25 21:53:58
++++ /Users/nourzaguia/verisec-project/dataset/cases/V07/patched/program.c	2026-11-25 21:53:59
+@@ -33,7 +33,7 @@
+ 
+     fbuf[fb] = c1;
+ 
+-    if (fbuf[fb] == '\n')
++    if (fbuf[fb] == '\n' || fb >= MAXLINE)
+     {
+       fb--;
+       if (fb < 0)
+@@ -49,7 +49,7 @@
+ 
+     fbuf[fb] = c2;
+ 
+-    if (fbuf[fb] == '\n')
++    if (fbuf[fb] == '\n' || fb >= MAXLINE)
+     {
+       fb--;
+       if (fb < 0)
+@@ -67,7 +67,7 @@
+       continue;
+     fbuf[fb] = c3;
+ 
+-    if (fbuf[fb] == '\n')
++    if (fbuf[fb] == '\n' || fb >= MAXLINE)
+     {
+       fb--;
+       if (fb < 0)

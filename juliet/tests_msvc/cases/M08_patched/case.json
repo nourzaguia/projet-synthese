@@ -1,0 +1,14 @@
+{
+ "run": "M08_patched",
+ "entry": "M08_entry",
+ "family": "CWE321",
+ "tests": [
+  {
+   "name": "default",
+   "stdin": "stdin_default.txt"
+  }
+ ],
+ "notes": [
+  "skipped block lang=text name=None (162 chars)"
+ ]
+}

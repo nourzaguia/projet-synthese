@@ -1,0 +1,108 @@
+## Overview
+
+The two files implement a Windows CryptoAPI example that encrypts a fixed string with AES-256. The encryption key is derived from a hard-coded password stored in `file_2.c`.
+
+## Execution flow
+
+1. `M01_entry()` creates a 100-byte key buffer.
+2. It sets the global variable `M01_xGlobal` to `1`.
+3. It calls `M01_xLoad()`.
+4. Because the global is nonzero, `M01_xLoad()` copies the hard-coded text `"abc123XYZ"` into the supplied buffer.
+5. `M01_entry()` hashes that text with SHA-256.
+6. The SHA-256 hash is passed to `CryptDeriveKey()` to create an AES-256 key.
+7. The fixed plaintext `"String to be encrypted"` is encrypted.
+8. The resulting ciphertext is printed in byte form.
+9. Cryptographic handles are destroyed and the provider context is released.
+
+## Cross-file interaction
+
+`file_1.c` defines:
+
+```c
+int M01_xGlobal = 0;
+```
+
+and declares:
+
+```c
+char *M01_xLoad(char *cryptoKey);
+```
+
+`file_2.c` accesses the global through:
+
+```c
+extern int M01_xGlobal;
+```
+
+Since `M01_entry()` always sets the global to `1` before calling `M01_xLoad()`, the key buffer always receives:
+
+```text
+abc123XYZ
+```
+
+The global check therefore provides no meaningful security or runtime variability.
+
+## Cryptographic operations
+
+The code uses the legacy Windows CryptoAPI:
+
+- `CryptAcquireContext()` opens the Microsoft Enhanced RSA/AES provider. If the default key container does not exist, it attempts to create it.
+- `CryptCreateHash(..., CALG_SHA_256, ...)` creates a SHA-256 hash object.
+- `CryptHashData()` hashes the nine bytes of `"abc123XYZ"`, excluding the terminating null byte.
+- `CryptDeriveKey(..., CALG_AES_256, ...)` derives an AES-256 key from that hash.
+- `CryptEncrypt()` encrypts the plaintext in place. The `Final` argument is `TRUE`, so final-block padding is applied.
+- `printBytesLine()` displays the ciphertext.
+
+The plaintext is 22 bytes, so AES padding will normally make the ciphertext 32 bytes.
+
+## Security concerns
+
+### 1. Hard-coded cryptographic key
+
+The primary vulnerability is:
+
+```c
+#define KEY_TEXT "abc123XYZ"
+```
+
+Anyone with access to the source or compiled binary can recover this value and reproduce the encryption key. The global variable and separate loading function do not conceal it. This is commonly classified as **CWE-321: Use of Hard-coded Cryptographic Key**.
+
+### 2. Weak password-based key derivation
+
+The key material is passed through a single SHA-256 operation rather than a password KDF such as PBKDF2, scrypt, or Argon2. There is no salt or work factor. If the hard-coded value were not already known, guesses could be tested very quickly.
+
+### 3. No explicit IV
+
+The code does not call `CryptSetKeyParam()` to set a random initialization vector. CryptoAPI-derived block cipher keys generally start with provider defaults, commonly CBC mode with an all-zero IV. Reusing the same key and IV makes encryption deterministic and reveals when messages share identical initial blocks.
+
+### 4. No authentication
+
+AES encryption alone does not protect ciphertext integrity. An attacker may be able to modify ciphertext without reliable detection. An authenticated mode such as AES-GCM, or encryption combined with a correctly constructed MAC, should be used.
+
+### 5. Fixed plaintext and key
+
+Because both the plaintext and key are fixed, the program will generally print the same ciphertext on each execution when provider behavior is unchanged.
+
+### 6. Legacy API and error handling
+
+Windows CryptoAPI is legacy; modern Windows applications should generally use Cryptography API: Next Generation (CNG), such as `BCrypt*` functions.
+
+On failures, the program calls `exit(1)` without cleaning up handles already created. The operating system will reclaim them when the process exits, but structured cleanup would be preferable. The provider context creation also creates or uses a persistent default key container unnecessarily for this type of symmetric operation.
+
+### 7. Unsafe copying interface
+
+`M01_xLoad()` uses unbounded `strcpy()`:
+
+```c
+strcpy(cryptoKey, KEY_TEXT);
+```
+
+It happens to fit in the caller’s 100-byte buffer, but the function does not receive the destination size and is unsafe if reused with a smaller buffer or a longer key constant.
+
+## In practical terms
+
+This appears to be demonstration or vulnerability-test code rather than secure production encryption. Its central behavior is equivalent to:
+
+> Derive an AES key from the publicly embedded string `"abc123XYZ"`, encrypt a known fixed message, and print the ciphertext.
+
+It should not be relied upon to protect confidential data.

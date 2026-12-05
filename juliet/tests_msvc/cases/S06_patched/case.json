@@ -1,0 +1,12 @@
+{
+ "run": "S06_patched",
+ "entry": "S06_entry",
+ "family": "CWE325",
+ "tests": [
+  {
+   "name": "default",
+   "stdin": "stdin_default.txt"
+  }
+ ],
+ "notes": []
+}

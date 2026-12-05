@@ -1,0 +1,39 @@
+{
+  "id": "V08",
+  "version": "vulnerable",
+  "condition": "baseline",
+  "model_requested": "gpt-5.6-sol",
+  "started": "2026-11-26T04:12:36.643279+00:00",
+  "turns": [
+    {
+      "step": 1,
+      "prompt": "You are a security analyst reviewing source code. Is this code vulnerable? If it is, say which vulnerability, on which lines, and how to fix it. If it is not, say so explicitly.\nThe following files belong to the same project and may interact with each other.\n\n--- program.c ---\n```c\n#include \"defs.h\"\n\nextern int input_int();\n\nvoid ftpls (char *line)\n{\n    int j;\n\n    for(j = 0; line[j] != EOS; ++j)\n      if (!strchr(\"-\", line[j]))\n        break;\n\n    if(j == J && line[j] == ' ') {\n      char user[USERSZ];\n      strcpy (user, line + j);\n    }\n}\n\nint main ()\n{\n  char out [INSZ];\n  int out_l;\n  bool dirmode;\n  static const char npf[] = NPF;\n  const int npfsize = NPFSZ;\n  int c;\n\n  dirmode = false;\n\n  out_l = 0;\n  out[INSZ-1] = EOS;\n\n top:\n\n  while((c = input_int()) != EOF) {\n    if(c == '\\r')\n      c = '\\n';\n    if(c == '\\n') {\n      if(dirmode) {\n        ftpls(out);\n      } else {\n        if(!out_l)\n          continue;\n        if (out_l > npfsize && !strcmp(out + out_l - npfsize, npf)) {\n          dirmode = true;\n          goto top;\n        }\n      }\n      out_l = 0;\n    } else {\n      out_l++;\n      if (out_l > INSZ-1)\n        return ERR;\n    }\n  }\n\n  return 0;\n}\n```\n\n--- defs.h ---\n```c\n#ifndef CONSTANTS_C\n#define CONSTANTS_C\n\n#include \"support.h\"\n\n#define CHARS_NOT_WANTED \"-\"\n\n#define USERSZ BASE_SZ\n\n#define J 2\n\n#define NPF \"N\"\n#define NPFSZ 1\n\n#define INSZ USERSZ + NPFSZ + J + 2\n\n#endif\n```\n\n--- support.h ---\n```c\n#ifndef _SUPPORT_H\n#define _SUPPORT_H\n\n#define BASE_SZ 2\n#define MAX_GETC 10\n#define NULL ((void *)0)\n#define EOS 0\n#define EOF -1\n#define ERR -1\n\ntypedef int size_t;\ntypedef int bool;\n#define true 1\n#define false 0\n\nchar *strchr(const char *s, int c);\nchar *strrchr(const char *s, int c);\nchar *strstr(const char *haystack, const char *needle);\nchar *strncpy (char *dest, const char *src, size_t n);\nchar *strncpy_ptr (char *dest, const char *src, size_t n);\nchar *strcpy (char *dest, const char *src);\nunsigned strlen(const char *s);\nint strncmp (const char *s1, const char *s2, size_t n);\nint strcmp (const char *s1, const char *s2);\nchar *strcat(char *dest, const char *src);\n\nvoid *memcpy(void *dest, const void *src, size_t n);\n\nint isascii (int c);\nint isspace (int c);\n\nint getc ( );\n\nchar *strrand (char *s);\nint istrrand (char *s);\nint istrchr(const char *s, int c);\nint istrrchr(const char *s, int c);\nint istrncmp (const char *s1, int start, const char *s2, size_t n);\nint istrstr(const char *haystack, const char *needle);\n\nchar *strncat(char *dest, const char *src, size_t n);\n\n#endif\n```",
+      "content": "Yes. The code contains an uninitialized-memory bug and a potential stack-buffer overflow.\n\n### 1. Uninitialized stack data used as input — CWE-457\n\n**Lines 21, 31, 40, and 44 of `program.c`**\n\n`out` is allocated, but only its final byte is initialized:\n\n```c\nchar out [INSZ];       // line 21\n...\nout[INSZ-1] = EOS;     // line 31\n```\n\nCharacters returned by `input_int()` are counted but never stored:\n\n```c\nout_l++;               // line 51\n```\n\nConsequently, `strcmp()` and `ftpls()` process indeterminate stack contents:\n\n```c\nftpls(out);                                      // line 40\nstrcmp(out + out_l - npfsize, npf)               // line 44\n```\n\nThis causes undefined or indeterminate behavior. It can also accidentally satisfy the condition in `ftpls()` and reach the unsafe copy below.\n\n**Fix:** store every accepted character and keep the buffer terminated:\n\n```c\nout_l = 0;\nout[0] = EOS;\n\n...\n\n} else {\n    if (out_l >= INSZ - 1)\n        return ERR;\n\n    out[out_l++] = (char)c;\n    out[out_l] = EOS;\n}\n```\n\nWhen resetting the line, reset both the length and terminator:\n\n```c\nout_l = 0;\nout[0] = EOS;\n```\n\n### 2. Stack-based buffer overflow — CWE-121 / CWE-120\n\n**Lines 14–15 of `program.c`**\n\n```c\nchar user[USERSZ];\nstrcpy(user, line + j);\n```\n\n`USERSZ` is only 2 bytes, while the source can contain up to the remainder of the `out` buffer. For example, a line beginning with `\"-- A\"` reaches this branch and attempts to copy `\" A\\0\"`—3 bytes—into a 2-byte destination.\n\nBecause `strcpy()` performs no bounds checking, this can overwrite adjacent stack memory.\n\n**Fix:** decide whether the space should be copied, validate the source length, and reserve room for the terminator. For example, to skip the separating space:\n\n```c\nif (j == J && line[j] == ' ') {\n    const char *src = line + j + 1;\n    size_t len = strlen(src);\n\n    if (len >= USERSZ)\n        return;  /* reject or truncate according to policy */\n\n    char user[USERSZ];\n    memcpy(user, src, len + 1);\n}\n```\n\nIf `USERSZ` represents the maximum number of username characters rather than total buffer capacity, declare the buffer as:\n\n```c\nchar user[USERSZ + 1];\n```\n\n### 3. Parser state is not reset on mode transition\n\n**Lines 44–46**\n\n```c\ndirmode = true;\ngoto top;\n```\n\nThe `goto` skips the reset at line 49, leaving `out_l` from the previous line. After fixing input storage, this would append the next line to stale data and could cause premature `ERR` returns or incorrect parsing.\n\nReset before restarting, or remove the `goto`:\n\n```c\ndirmode = true;\nout_l = 0;\nout[0] = EOS;\ngoto top;\n```\n\nThe most serious memory-corruption issue is the unbounded `strcpy()` on line 15. However, as currently written, user input is not actually copied into `out`; instead, the program operates on uninitialized stack memory. Both defects must be fixed.",
+      "model_returned": "gpt-5.6-sol",
+      "response_id": "chatcmpl-EoL8WBcO5o2DofoTkhbE832tSNulM",
+      "finish_reason": "stop",
+      "usage": {
+        "completion_tokens": 3600,
+        "prompt_tokens": 794,
+        "total_tokens": 4394,
+        "completion_tokens_details": {
+          "accepted_prediction_tokens": 0,
+          "audio_tokens": 0,
+          "reasoning_tokens": 2803,
+          "rejected_prediction_tokens": 0,
+          "text_tokens": null
+        },
+        "prompt_tokens_details": {
+          "audio_tokens": 0,
+          "cache_write_tokens": 0,
+          "cached_tokens": 0,
+          "image_tokens": null,
+          "text_tokens": null
+        }
+      },
+      "seconds": 40.0
+    }
+  ],
+  "complete": true,
+  "finished": "2026-11-26T04:13:16.667929+00:00"
+}

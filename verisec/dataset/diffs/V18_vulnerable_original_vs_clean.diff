@@ -1,0 +1,40 @@
+--- /Users/nourzaguia/verisec-project/verisec/programs/apps/SpamAssassin/BID-6679/message_write/loop_bad.c	2026-11-25 21:48:00
++++ /Users/nourzaguia/verisec-project/dataset/cases/V18/vulnerable/program.c	2026-11-25 21:54:19
+@@ -1,4 +1,4 @@
+-#include "../constants.h"
++#include "defs.h"
+ 
+ void message_write (char *msg, int len)
+ {
+@@ -10,17 +10,16 @@
+ 
+   for (i = 0; i < len; ) {
+     for (j = 0; i < len && j < limit; ){
+-      if (i + 1 < len 
+-          && msg[i] == '\n' 
++      if (i + 1 < len
++          && msg[i] == '\n'
+           && msg[i+1]== '.') {
+-        buffer[j] = msg[i]; /* Suppose j == limit - 1 */
++        buffer[j] = msg[i];
+         j++;
+         i++;
+-        buffer[j] = msg[i]; /* Now j == limit */
++        buffer[j] = msg[i];
+         j++;
+         i++;
+-        /* BAD */
+-        buffer[j] = '.';    /* Now j == limit + 1 = sizeof(buffer) */
++        buffer[j] = '.';
+         j++;
+       } else {
+         buffer[j] = msg[i];
+@@ -36,7 +35,6 @@
+   char msg [INSZ];
+ 
+   message_write (msg, INSZ);
+-  
++
+   return 0;
+ }
+-

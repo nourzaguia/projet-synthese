@@ -1,0 +1,71 @@
+### Summary
+
+`S01_entry()` attempts to encrypt the string `"String to be encrypted"` using Windows CryptoAPI with an AES-256 key derived from the hard-coded text `"abc123XYZ"`. It then prints the resulting ciphertext and releases the cryptographic objects.
+
+### Execution flow
+
+1. **Copies a hard-coded key**
+   ```c
+   #define KEY_TEXT "abc123XYZ"
+   strcpy(cryptoKey, KEY_TEXT);
+   ```
+   The key text is copied into a 100-byte stack buffer.
+
+2. **Acquires a CryptoAPI provider context**
+   ```c
+   CryptAcquireContext(..., MS_ENHANCED_PROV, PROV_RSA_AES, ...)
+   ```
+   It first opens the default key container. If that fails, it attempts to create one with `CRYPT_NEWKEYSET`.
+
+3. **Hashes the key text with SHA-256**
+   ```c
+   CryptCreateHash(..., CALG_SHA_256, ...);
+   CryptHashData(..., cryptoKey, strlen(cryptoKey), ...);
+   ```
+
+4. **Derives an AES-256 key from that hash**
+   ```c
+   CryptDeriveKey(..., CALG_AES_256, hHash, 0, &hKey);
+   ```
+
+5. **Encrypts the plaintext**
+   ```c
+   CryptEncrypt(hKey, NULL, 1, 0, encrypted,
+                &encryptedLen, sizeof(encrypted));
+   ```
+   The final-block flag is set, so CryptoAPI adds block padding. The 22-byte plaintext will normally produce 32 bytes of AES ciphertext.
+
+6. **Prints the ciphertext**
+   ```c
+   printBytesLine(encrypted, encryptedLen);
+   ```
+
+7. **Destroys the key/hash and releases the provider context.**
+
+### Security observations
+
+- **Hard-coded, weak key material:**  
+  `"abc123XYZ"` is embedded in the executable and is low entropy. Anyone with access to the binary or source can recover it. SHA-256 hashing does not make a weak password strong.
+
+- **No salt or password-based KDF:**  
+  `CryptDeriveKey` is being fed a single SHA-256 hash. There is no random salt or configurable work factor as there would be with PBKDF2, scrypt, or Argon2.
+
+- **Likely fixed/default IV:**  
+  No IV is configured with `CryptSetKeyParam`. CryptoAPI-derived block-cipher keys generally begin with a zero IV and CBC mode by default. This can make encryption deterministic for identical plaintext and key and leaks plaintext-pattern equality.
+
+- **No authentication/integrity protection:**  
+  Plain AES/CBC encryption does not detect ciphertext modification. An authenticated mode such as AES-GCM should be preferred.
+
+- **Possible provider-name/type mismatch:**  
+  `MS_ENHANCED_PROV` normally names the older Enhanced provider, while `PROV_RSA_AES` is associated with the Enhanced RSA and AES provider, commonly selected using `MS_ENH_RSA_AES_PROV`. On some systems, the shown combination may cause `CryptAcquireContext` to fail.
+
+- **Unnecessary persistent key container:**  
+  The code creates a default key container if none exists, even though it only needs temporary symmetric encryption. `CRYPT_VERIFYCONTEXT` would normally be more appropriate.
+
+- **Error-path resource leaks:**  
+  Calls to `exit(1)` bypass cleanup. For example, if hash creation fails after the provider is acquired, the provider context is not released.
+
+- **Unsafe copying pattern:**  
+  The current constant fits in the 100-byte buffer, so this particular `strcpy` does not overflow. However, it becomes unsafe if `KEY_TEXT` is later changed to a longer value.
+
+Overall, this appears to be demonstration or test code rather than secure production encryption.

@@ -1,0 +1,66 @@
+### Purpose and execution flow
+
+The two files implement a Windows CryptoAPI example that encrypts a fixed string using a password-like key embedded in the program.
+
+1. `M12_entry()` creates a 100-byte stack buffer.
+2. It copies the hard-coded text `"abc123XYZ"` into that buffer.
+3. It stores a pointer to the buffer in the global `M12_xData`.
+4. It immediately calls `M12_bUse()`.
+5. `M12_bUse()`:
+   - Retrieves the key text through `M12_xData`.
+   - Acquires a Microsoft Enhanced cryptographic provider context.
+   - Creates a SHA-256 hash object.
+   - Hashes the key text, excluding its terminating NUL.
+   - Uses `CryptDeriveKey()` to derive a 256-bit AES key from that hash.
+   - Encrypts the literal `"String to be encrypted"` using `CryptEncrypt()`.
+   - Prints the resulting ciphertext as bytes.
+   - Destroys the key and hash and releases the provider context.
+
+Because the plaintext is 22 bytes and AES has a 16-byte block size, final-block padding will normally expand the ciphertext to 32 bytes.
+
+### Interaction between the files
+
+`file_1.c` defines the global pointer:
+
+```c
+char * M12_xData;
+```
+
+`file_2.c` imports it with:
+
+```c
+extern char * M12_xData;
+```
+
+This global is used to pass the key buffer between the two translation units. The pointer remains valid while `M12_bUse()` is executing because `M12_entry()` has not yet returned. After `M12_entry()` returns, however, the pointer is left pointing to an expired stack buffer.
+
+### Security concerns
+
+- **Hard-coded encryption secret:**  
+  `"abc123XYZ"` is compiled into the executable and can be recovered through static analysis or tools such as `strings`. It is also a weak, low-entropy password.
+
+- **Dangling global pointer:**  
+  After `M12_entry()` returns, `M12_xData` points to invalid stack storage. The shown synchronous call happens to be safe, but any later, asynchronous, concurrent, or reentrant use would be undefined behavior.
+
+- **Likely deterministic encryption:**  
+  CryptoAPI-derived AES keys default to CBC mode with an initially zero IV unless explicitly configured. Reusing the same key and plaintext therefore generally produces the same ciphertext, leaking equality and patterns across messages. A fresh unpredictable IV should be generated and stored with each ciphertext.
+
+- **No integrity or authentication:**  
+  AES-CBC encryption alone does not detect modification. An attacker may be able to alter ciphertext without reliable detection. An authenticated mode such as AES-GCM, or encryption combined with a secure MAC, should be used.
+
+- **Password derivation is unsuitable for weak passwords:**  
+  A single SHA-256-based `CryptDeriveKey()` operation does not provide the work factor and salt expected from a password-based KDF. If the source is a password, PBKDF2, scrypt, or Argon2 with a random salt and appropriate iteration/work cost is preferable.
+
+- **Secret data is not erased:**  
+  The password remains in stack memory, and derived cryptographic state remains until released. Sensitive buffers should be cleared with an optimization-resistant operation such as `SecureZeroMemory()` when no longer needed.
+
+- **Unnecessary persistent key container:**  
+  The code tries to open or create a default CryptoAPI key container, even though it only needs temporary symmetric encryption. `CRYPT_VERIFYCONTEXT` would generally be more appropriate and avoids modifying persistent user state.
+
+- **Error handling terminates the process:**  
+  Every cryptographic failure calls `exit(1)`, potentially skipping normal application cleanup. Some failure paths also leave already-created CryptoAPI resources unreleased.
+
+- **Unsafe-copy style:**  
+  The current `strcpy()` is safe only because the constant is much smaller than the 100-byte buffer. The construct becomes vulnerable if `KEY_TEXT` is later enlarged or made dynamic.
+
+Overall, this is demonstration-style code for deriving an AES-256 key from a fixed string and encrypting a fixed plaintext, not a secure design for production secret management or authenticated encryption.

@@ -1,0 +1,12 @@
+{
+ "run": "S08_vulnerable",
+ "entry": "S08_entry",
+ "family": "CWE327",
+ "tests": [
+  {
+   "name": "legacy_file",
+   "stdin": "stdin_default.txt"
+  }
+ ],
+ "notes": []
+}

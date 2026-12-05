@@ -1,0 +1,35 @@
+--- /Users/nourzaguia/verisec-project/verisec/programs/apps/sendmail/CVE-2002-1337/close_angle/close-angle_ptr_two_tests_ok.c	2026-11-25 21:48:00
++++ /Users/nourzaguia/verisec-project/dataset/cases/V05/patched/program.c	2026-11-25 21:53:57
+@@ -1,14 +1,9 @@
+-/*
+- * This one copies '<' as long as there's safe space, then writes
+- * '>''\0' at the end if at least one '<' was read.
+- */
++#include "support.h"
+ 
+-#include "../../../../../lib/stubs.h"
+-
+ int main (void)
+ {
+   char buffer[BASE_SZ+1];
+-  char input[BASE_SZ+70]; // = "<";
++  char input[BASE_SZ+70];
+   char *buf;
+   char *buflim;
+   char *in;
+@@ -19,7 +14,6 @@
+   in = input;
+   buf = buffer;
+   buflim = &buffer[sizeof buffer - 2];
+-    // reserved enough space for both '>' and '\0'!
+ 
+   skipping = 0;
+ 
+@@ -56,7 +50,6 @@
+     buf++;
+   }
+ 
+-  /* OK */
+   *buf = EOS;
+   buf++;
+ 

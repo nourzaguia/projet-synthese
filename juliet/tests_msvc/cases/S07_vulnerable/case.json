@@ -1,0 +1,16 @@
+{
+ "run": "S07_vulnerable",
+ "entry": "S07_entry",
+ "family": "CWE327",
+ "tests": [
+  {
+   "name": "legacy_file",
+   "stdin": "stdin_default.txt"
+  }
+ ],
+ "notes": [
+  "skipped block lang=text name=None (209 chars)",
+  "model supplied its own common.h (kept in model/own, used only as fallback)",
+  "main.c contains/is a main(); kept in model/extra, not compiled"
+ ]
+}
